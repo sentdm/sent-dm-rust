@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/sentdm/sent-dm-rust/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### Features
+
+* **api:** sync OpenAPI spec from production ([7854984](https://github.com/sentdm/sent-dm-rust/commit/785498417873467fde96147c4e166e2bfed4eefd))
+
+
+### Bug Fixes
+
+* **sdk:** a free-form object keeps its keys, named or beside its properties ([4449f2d](https://github.com/sentdm/sent-dm-rust/commit/4449f2df68ab9cbfed9c509af694f08a1dd12392))
+
 ## [0.4.0](https://github.com/sentdm/sent-dm-rust/compare/v0.3.0...v0.4.0) (2026-11-27)
 
 
