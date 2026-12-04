@@ -36,7 +36,7 @@ impl<'a> Agents<'a> {
         &self,
         id: &str,
         params: &AgentsListDecisionsParams,
-    ) -> Result<SystemTextJsonJsonElement> {
+    ) -> Result<Value> {
         self.client
             .send(
                 Method::GET,
@@ -54,11 +54,7 @@ impl<'a> Agents<'a> {
     /// `GET /v3/agents/{id}/decisions/{decisionId}`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn retrieve_decision(
-        &self,
-        id: &str,
-        decision_id: &str,
-    ) -> Result<SystemTextJsonJsonElement> {
+    pub async fn retrieve_decision(&self, id: &str, decision_id: &str) -> Result<Value> {
         self.client
             .send(
                 Method::GET,
@@ -85,7 +81,7 @@ impl<'a> Agents<'a> {
         id: &str,
         decision_id: &str,
         request: &DecideAgentDecisionRequest,
-    ) -> Result<SystemTextJsonJsonElement> {
+    ) -> Result<Value> {
         self.client
             .send(
                 Method::PATCH,
@@ -111,7 +107,7 @@ impl<'a> Agents<'a> {
         &self,
         id: &str,
         params: &AgentsListInstancesParams,
-    ) -> Result<SystemTextJsonJsonElement> {
+    ) -> Result<Value> {
         self.client
             .send(
                 Method::GET,
@@ -169,11 +165,7 @@ impl<'a> Agents<'a> {
     /// `GET /v3/agents/{id}/instances/{instanceId}`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn retrieve_instance(
-        &self,
-        id: &str,
-        instance_id: &str,
-    ) -> Result<SystemTextJsonJsonElement> {
+    pub async fn retrieve_instance(&self, id: &str, instance_id: &str) -> Result<Value> {
         self.client
             .send(
                 Method::GET,
@@ -200,7 +192,7 @@ impl<'a> Agents<'a> {
         id: &str,
         instance_id: &str,
         request: &UpdateAgentInstanceRequest,
-    ) -> Result<SystemTextJsonJsonElement> {
+    ) -> Result<Value> {
         self.client
             .send(
                 Method::PATCH,
@@ -249,7 +241,7 @@ impl<'a> Agents<'a> {
         id: &str,
         instance_id: &str,
         params: &AgentsListInstanceEventsParams,
-    ) -> Result<SystemTextJsonJsonElement> {
+    ) -> Result<Value> {
         self.client
             .send(
                 Method::GET,

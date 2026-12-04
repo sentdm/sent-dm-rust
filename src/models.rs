@@ -126,6 +126,9 @@ pub struct AddBrandCampaignRequest {
     pub terms_and_conditions_link: String,
     /// Expected monthly volume. Required whenever the campaign's fields are written. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED. Omitting it registers the campaign at the higher-fee standard tier. Required when `compliance.campaign.inherit != true`, whenever its block is written.
     pub volume: String,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// The `AddBrandCampaignRequestUseCasesItem` object.
@@ -461,7 +464,7 @@ pub struct AgentInstanceRequest {
     pub contact_id: Option<String>,
     /// What the agent is told about the contact: a JSON object of your own fields (name, appointment, order), at most 16 KB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context: Option<SystemTextJsonJsonElement>,
+    pub context: Option<Value>,
 }
 
 /// The `AgentLifetimePayload` object.
@@ -543,7 +546,7 @@ pub struct AgentQuestionResponse {
     pub act: Option<String>,
     /// The arguments that tool would be called with, exactly. Null when act is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act_arguments: Option<SystemTextJsonJsonElement>,
+    pub act_arguments: Option<Value>,
     /// The one of options that approves the act. Null when act is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act_yes: Option<String>,
@@ -575,13 +578,13 @@ pub struct AgentResponse {
     pub version_label: Option<String>,
     /// The agent service's own view (counts, usage, versions), when the read fetched it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub summary: Option<SystemTextJsonJsonElement>,
+    pub summary: Option<Value>,
     /// The voice agent the agent answers calls as (agent_…, the id voice numbers are bound to), null when it has no voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_agent_id: Option<String>,
     /// The agent as it is defined: its basics, channels, models, skills, connections and webhooks. Null when none is on file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub definition: Option<SystemTextJsonJsonElement>,
+    pub definition: Option<Value>,
     /// What the definition still lacks before the agent can be activated. Empty when nothing is missing; null when no definition is on file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_items: Option<Vec<AgentOpenItemResponse>>,
@@ -620,7 +623,7 @@ pub struct AgentSpecRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guardrails: Option<AgentGuardrailsPayload>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<SystemTextJsonJsonElement>,
+    pub voice: Option<Value>,
     /// Who opens the conversation: reactive (the agent answers whoever writes or calls its numbers and never reaches out first) or proactive (it reaches out to each contact it is given).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -734,7 +737,7 @@ pub struct AgentEventPayload {
     pub occurred_at: String,
     /// The event's own fields (outcome, reason, ...), exactly as the agent service recorded them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<SystemTextJsonJsonElement>,
+    pub data: Option<Value>,
 }
 
 /// An instance and the contact it works, with the contact's number.
@@ -794,7 +797,7 @@ pub struct AgentsAgentTemplateResponse {
     pub source_agent_id: Option<String>,
     /// The definition a new agent starts from, without the name, Sent Numbers and MCP servers of the agent it was saved from. Only on a read of one template.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub definition: Option<SystemTextJsonJsonElement>,
+    pub definition: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1913,6 +1916,9 @@ pub type ChannelsMarketChannelRequest = EmptyRequest;
 pub struct ChannelsMarketComplianceWriteRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// The same shape as `EmptyRequest`.
@@ -1928,6 +1934,9 @@ pub struct ChannelsMarketMarketComplianceWriteRequest {
     /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market's compliance is document keys, which come from configuration rather than from code and so cannot be listed in this document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compliance: Option<MarketCompliance>,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// The same shape as `ChannelsMarketChannelRequest`.
@@ -2381,7 +2390,7 @@ pub struct CreateAgentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guardrails: Option<AgentGuardrailsPayload>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<SystemTextJsonJsonElement>,
+    pub voice: Option<Value>,
     /// Who opens the conversation: reactive (the agent answers whoever writes or calls its numbers and never reaches out first) or proactive (it reaches out to each contact it is given).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -3594,7 +3603,7 @@ pub struct InboundMessageEventPayload {
     /// ctwa_clid in particular is not sent for ads shown in WhatsApp Status, so treat every field
     /// as optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub referral: Option<SystemTextJsonJsonElement>,
+    pub referral: Option<Value>,
     /// The Sent agent whose conversation this reply arrived in, when the contact is in one, as on the messages it sent.
     /// Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4325,6 +4334,9 @@ pub struct PatchMarketCampaignRequest {
     /// Expected monthly volume. Required whenever the campaign's fields are written. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED. Omitting it registers the campaign at the higher-fee standard tier. Required when `compliance.campaign.inherit != true`, whenever its block is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<String>,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// The `PatchMarketCampaignRequestUseCasesItem` object.
@@ -5574,10 +5586,6 @@ pub struct SuppliedDocument {
     pub document_id: Option<String>,
 }
 
-/// The `SystemTextJsonJsonElement` object.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct SystemTextJsonJsonElement {}
-
 /// Template response for v3 API
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Template {
@@ -5787,7 +5795,7 @@ pub struct ToggleWebhookStatusV3Request {
 pub struct UpdateAgentInstanceRequest {
     /// What the agent is told about the contact now: a JSON object that replaces the instance's context, at most 16 KB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context: Option<SystemTextJsonJsonElement>,
+    pub context: Option<Value>,
 }
 
 /// The `UpdateAgentRequest` object.
@@ -5808,7 +5816,7 @@ pub struct UpdateAgentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guardrails: Option<AgentGuardrailsPayload>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<SystemTextJsonJsonElement>,
+    pub voice: Option<Value>,
     /// Who opens the conversation: reactive (the agent answers whoever writes or calls its numbers and never reaches out first) or proactive (it reaches out to each contact it is given).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -6202,7 +6210,7 @@ pub struct VoiceCallbackTest {
     pub response: Option<VoiceCallbackTestResponseInfo>,
     /// Your answer as Sent read it, with numbers in E.164 and a missing caller id filled in. Set only when the outcome is ok.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answer: Option<SystemTextJsonJsonElement>,
+    pub answer: Option<Value>,
     /// What was wrong. Set only when the outcome is not ok.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<VoiceCallbackTestErrorInfo>,
