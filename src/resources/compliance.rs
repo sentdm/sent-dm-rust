@@ -80,9 +80,28 @@ impl<'a> Compliance<'a> {
 
     /// List a country's number types
     ///
-    /// **Call this first.** Every sender type a country offers on a channel: what it carries, the sender id pattern, its fees, its terms and how long it takes to go live, and under `compliance` everything you have to provide to send as it — each value with whether it is required, the `regex` it must match and, for a choice, its `options`, then `documents`, the files it asks for. It describes the market, not your account, so it answers before you hold anything there; what you submitted is `GET /v3/channels/{channel}/{country}/{type}`, and what you hold is `/v3/channels/{channel}/numbers`.
+    /// **Call this first.** Every sender type a country offers on a channel: what it carries, the sender id pattern, its fees, its terms and how long it takes to go live, and under `compliance` everything you have to provide to send as it — each value with whether it is required, the `regex` it must match (and `regex_message`, what a mismatch is refused with), for a choice its `options`, for a group or a list of them its member `fields`, then `documents`, the files it asks for. It describes the market, not your account, so it answers before you hold anything there; what you submitted is `GET /v3/channels/{channel}/{country}/{type}`, and what you hold is `/v3/channels/{channel}/numbers`.
     ///
-    /// A `regex` uses plain syntax with ASCII `\d` and `\s`, read the same by JavaScript and .NET; in Python compile it with `re.ASCII`. A country that offers nothing on the channel returns an empty `number_types`. `fees` are the per-number fees, in USD; registration fees (a US 10DLC brand, campaign or resubmission) are not listed.
+    /// **Send `compliance` in the shape it is listed.** On US `TEN_DLC`, `brand` and `campaign` are each one `OBJECT`: send `"compliance": { "brand": { … }, "campaign": { … } }` with their `fields` inside. Every other value, including the fields a market's own form adds, is listed and sent flat, at the top level of `compliance`.
+    ///
+    /// Each value's `type` says what to send:
+    ///
+    /// | `type` | Send |
+    /// | --- | --- |
+    /// | `TEXT` | a single line of text |
+    /// | `TEXTAREA` | free text, which may run over several lines |
+    /// | `NUMBER` | a number, e.g. `10000` |
+    /// | `EMAIL` | an email address |
+    /// | `PHONE` | a phone number in E.164, e.g. `+43123456789` |
+    /// | `URL` | a web address starting `http://` or `https://` |
+    /// | `DATE` | a date, `YYYY-MM-DD` |
+    /// | `SELECT` | one of its `options` |
+    /// | `MULTI_SELECT` | a list of values, each one of its `options` |
+    /// | `CHECKBOX` | `true` or `false` |
+    /// | `OBJECT` | a group: an object whose members are its `fields` |
+    /// | `LIST` | a list of groups, each an object whose members are its `fields`; with no `fields` (US `TEN_DLC`'s `sample_messages`), a list of strings |
+    ///
+    /// A `regex` is matched against the trimmed value, a number as written. One a format implies uses plain syntax with ASCII `\d` and `\s`, read the same by JavaScript and .NET (in Python compile it with `re.ASCII`); one the market sets itself is a .NET regular expression. A country that offers nothing on the channel returns an empty `number_types`. `fees` are the per-number fees, in USD; registration fees (a US 10DLC brand, campaign or resubmission) are not listed.
     ///
     /// `GET /v3/channels/{channel}/{country}/compliance`
     /// # Errors

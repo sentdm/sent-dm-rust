@@ -25,6 +25,462 @@ pub struct Agents<'a> {
 }
 
 impl<'a> Agents<'a> {
+    /// Get one of an agent's versions
+    ///
+    /// The version's number, label, when it was deployed and whether it is the one that runs, with its configuration in sections (basics, channels, models, connected_mcp_servers, skills with their whole text, limits).
+    ///
+    /// `GET /v3/agents/{id}/versions/{number}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn retrieve_version(&self, id: &str, number: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!(
+                    "/v3/agents/{}/versions/{}",
+                    crate::client::encode(id),
+                    crate::client::encode(number)
+                ),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Get an agent's usage
+    ///
+    /// What the agent's own turns used and cost from from until before to (either left out is open): turns, requests (model calls), input_tokens, output_tokens and cost_usd, a decimal string in US dollars. What Sent's Composer costs is Sent's and not counted.
+    ///
+    /// `GET /v3/agents/{id}/usage`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn retrieve_usage(
+        &self,
+        id: &str,
+        params: &AgentsRetrieveUsageParams,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/usage", crate::client::encode(id)),
+                params,
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Get what was said on a call
+    ///
+    /// What was said on one call of a conversation, the first words first: each turn's speaker (agent or contact), when and what. The agent's calls themselves are voice calls: GET /v3/voice/calls?agent_id= with its models.voice.voice_agent_id.
+    ///
+    /// `GET /v3/agents/{id}/instances/{instanceId}/calls/{callId}/transcript`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn retrieve_call_transcript(
+        &self,
+        id: &str,
+        instance_id: &str,
+        call_id: &str,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!(
+                    "/v3/agents/{}/instances/{}/calls/{}/transcript",
+                    crate::client::encode(id),
+                    crate::client::encode(instance_id),
+                    crate::client::encode(call_id)
+                ),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Get where an agent's Composer stands
+    ///
+    /// state (idle, working, waiting on its questions, blocked, done, failed or cancelled), the questions it waits on, its error when it failed, where its conversation was opened (started_by: chat, api or mcp), how many turns it took, the seq of its last message (read on with GET …/composer/messages?after_seq=), its tokens, and when it started and last changed.
+    ///
+    /// `GET /v3/agents/{id}/composer`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn retrieve_composer(&self, id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/composer", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List the Composer's messages
+    ///
+    /// The Composer's conversation on the agent, oldest first, after after_seq (0: from the first). Each message has its seq and role (user or assistant) and one of: text, tool_call (a change it made, or a read of the account), question (one it asked) or progress (what it was doing). last_seq is where to read on from.
+    ///
+    /// `GET /v3/agents/{id}/composer/messages`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_composer_messages(
+        &self,
+        id: &str,
+        params: &AgentsListComposerMessagesParams,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/composer/messages", crate::client::encode(id)),
+                params,
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Send the Composer a message
+    ///
+    /// A change to the agent in words, a question about it, or the answer to one of the Composer's questions. It works after this answers: read GET /v3/agents/{id}/composer until its state is no longer working. Changes go to the draft; a live agent keeps running its version until the draft is deployed. 409 while it is working, or for a stopped or archived agent.
+    ///
+    /// `POST /v3/agents/{id}/composer/messages`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn send_composer_message(
+        &self,
+        id: &str,
+        request: &AgentComposerMessageRequest,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!("/v3/agents/{}/composer/messages", crate::client::encode(id)),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Retry the Composer's failed turn
+    ///
+    /// Runs the Composer again on the same conversation after a failed turn. 409 when nothing failed.
+    ///
+    /// `POST /v3/agents/{id}/composer/retry`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn retry_composer(&self, id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!("/v3/agents/{}/composer/retry", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Stop the Composer
+    ///
+    /// Stops the Composer where it is. The draft keeps what was set; a new message opens the conversation again.
+    ///
+    /// `POST /v3/agents/{id}/composer/cancel`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn cancel_composer(&self, id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!("/v3/agents/{}/composer/cancel", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List an agent's MCP servers
+    ///
+    /// Each server: its id, url, name, status (connected, needs_sign_in or unreachable), how it signs in (none, api_key or oauth), an API key's last four characters, the tools it lists, what is wrong with it when something is, and when it was last checked. Which of its tools the agent may call is its draft's connected_mcp_servers.
+    ///
+    /// `GET /v3/agents/{id}/mcp-servers`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_mcp_servers(&self, id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/mcp-servers", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Connect an MCP server to an agent
+    ///
+    /// By its url (https), with its API key when it takes one. A server that signs in with OAuth answers needs_sign_in: start it with …/sign-in. Sent's own MCP is not a server an agent connects: every agent has Sent. 422 for an address that cannot be one.
+    ///
+    /// `POST /v3/agents/{id}/mcp-servers`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn create_mcp_server(
+        &self,
+        id: &str,
+        request: &AddAgentMcpServerRequest,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!("/v3/agents/{}/mcp-servers", crate::client::encode(id)),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Start signing an agent in to an MCP server
+    ///
+    /// Answers authorization_url: open it, sign in, and finish with …/sign-in/complete and what the authorization server sent back.
+    ///
+    /// `POST /v3/agents/{id}/mcp-servers/{serverId}/sign-in`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn start_mcp_sign_in(&self, id: &str, server_id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!(
+                    "/v3/agents/{}/mcp-servers/{}/sign-in",
+                    crate::client::encode(id),
+                    crate::client::encode(server_id)
+                ),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Finish signing an agent in to an MCP server
+    ///
+    /// code and state as the authorization server sent them back. Answers the server, connected.
+    ///
+    /// `POST /v3/agents/{id}/mcp-servers/{serverId}/sign-in/complete`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn complete_mcp_sign_in(
+        &self,
+        id: &str,
+        server_id: &str,
+        request: &CompleteAgentMcpSignInRequest,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!(
+                    "/v3/agents/{}/mcp-servers/{}/sign-in/complete",
+                    crate::client::encode(id),
+                    crate::client::encode(server_id)
+                ),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Read an MCP server's tools again
+    ///
+    /// Asks the server for its tools again and answers it as it stands.
+    ///
+    /// `POST /v3/agents/{id}/mcp-servers/{serverId}/refresh`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn refresh_mcp_server(&self, id: &str, server_id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::POST,
+                &format!(
+                    "/v3/agents/{}/mcp-servers/{}/refresh",
+                    crate::client::encode(id),
+                    crate::client::encode(server_id)
+                ),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Set the tools an agent may call on an MCP server
+    ///
+    /// tools are names the server lists. A live or paused agent runs the grant at once, as a new version; an empty list takes the server out. 403 BUSINESS_034 while the account is not ready and tools are granted to a live or paused agent; 422 for tools the server does not list.
+    ///
+    /// `PUT /v3/agents/{id}/mcp-servers/{serverId}/grant`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn grant_mcp_server(
+        &self,
+        id: &str,
+        server_id: &str,
+        request: &GrantAgentMcpServerRequest,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::PUT,
+                &format!(
+                    "/v3/agents/{}/mcp-servers/{}/grant",
+                    crate::client::encode(id),
+                    crate::client::encode(server_id)
+                ),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Disconnect an MCP server from an agent
+    ///
+    /// Takes the server out of the agent, in its draft and in the version a live or paused agent runs, at once, and destroys its credentials.
+    ///
+    /// `DELETE /v3/agents/{id}/mcp-servers/{serverId}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn delete_mcp_server(&self, id: &str, server_id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::DELETE,
+                &format!(
+                    "/v3/agents/{}/mcp-servers/{}",
+                    crate::client::encode(id),
+                    crate::client::encode(server_id)
+                ),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List an agent's own provider keys
+    ///
+    /// The providers the agent holds a key for, each with the key's last four characters. A model picked with key_source agent runs on its provider's key here.
+    ///
+    /// `GET /v3/agents/{id}/provider-keys`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_provider_keys(&self, id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/provider-keys", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Set an agent's own key for a provider
+    ///
+    /// provider: anthropic, openai, google or openrouter. The key is checked with the provider, sealed and never answered back. Saved at once, with no new version.
+    ///
+    /// `PUT /v3/agents/{id}/provider-keys/{provider}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn put_provider_key(
+        &self,
+        id: &str,
+        provider: &str,
+        request: &AgentProviderKeyRequest,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::PUT,
+                &format!(
+                    "/v3/agents/{}/provider-keys/{}",
+                    crate::client::encode(id),
+                    crate::client::encode(provider)
+                ),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Remove an agent's own key for a provider
+    ///
+    /// A model still picked on that key cannot run until a key is set again or another model is picked.
+    ///
+    /// `DELETE /v3/agents/{id}/provider-keys/{provider}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn delete_provider_key(
+        &self,
+        id: &str,
+        provider: &str,
+        request: &AgentProviderKeyRequest,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::DELETE,
+                &format!(
+                    "/v3/agents/{}/provider-keys/{}",
+                    crate::client::encode(id),
+                    crate::client::encode(provider)
+                ),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// List the models an agent's key can use
+    ///
+    /// The provider's models the agent's own key can use, for its orchestrator or its voice.
+    ///
+    /// `GET /v3/agents/{id}/provider-keys/{provider}/models`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_provider_models(
+        &self,
+        id: &str,
+        provider: &str,
+        params: &AgentsListProviderModelsParams,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!(
+                    "/v3/agents/{}/provider-keys/{}/models",
+                    crate::client::encode(id),
+                    crate::client::encode(provider)
+                ),
+                params,
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List the voices an agent's key can use
+    ///
+    /// The provider's voices the agent's own key can use for its calls.
+    ///
+    /// `GET /v3/agents/{id}/provider-keys/{provider}/voices`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_provider_voices(
+        &self,
+        id: &str,
+        provider: &str,
+        params: &AgentsListProviderVoicesParams,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!(
+                    "/v3/agents/{}/provider-keys/{}/voices",
+                    crate::client::encode(id),
+                    crate::client::encode(provider)
+                ),
+                params,
+                None::<&()>,
+            )
+            .await
+    }
+
     /// List an agent's decisions
     ///
     /// The decisions the agent waited on under Wait for confirmation, newest first. Filter with ?status=pending, confirmed, rejected or expired. Each decision says what waits and with what: tool is plan for the agent's own decision to message or to call the contact, which waits before anything is written, and arguments is then what it decided (action: to_message or to_call) and its reasoning. For any other tool, arguments is what the tool would be called with, by name (the body of the template it would create): null for a decision made before arguments were kept, and {"truncated": true} when they were too large to keep.
@@ -90,6 +546,78 @@ impl<'a> Agents<'a> {
                     crate::client::encode(id),
                     crate::client::encode(decision_id)
                 ),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Get an agent's draft
+    ///
+    /// The draft the Composer and the caller change: its label (what the next version will be called), when it last changed, and its sections (basics, channels, models, connected_mcp_servers, skills with their whole text, limits). For an agent with no draft of its own it is the version that runs.
+    ///
+    /// `GET /v3/agents/{id}/draft`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn retrieve_draft(&self, id: &str) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/draft", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Change an agent's draft
+    ///
+    /// Only the sections and fields sent change: an object changes only the fields it names, and a list replaces the list. channels.sender_ids must be the context's own senders; channels.types is named from them. label is what the next version will be called. A live agent keeps running the version it has until the draft is deployed (POST /v3/agents/{id}/deploy). 409 while the Composer is writing the draft. What the draft still lacks is in GET /v3/agents/{id}/readiness.
+    ///
+    /// `PATCH /v3/agents/{id}/draft`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn update_draft(&self, id: &str, request: &UpdateAgentDraftRequest) -> Result<Value> {
+        self.client
+            .send(
+                Method::PATCH,
+                &format!("/v3/agents/{}/draft", crate::client::encode(id)),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Check whether an agent's draft can be deployed
+    ///
+    /// ready is true when nothing blocks a deploy. errors are what the draft still lacks, by field. warnings block nothing but should be known: a number the agent was given that a call would not reach it on, and why. account_items are what the account still needs before it can run agents (kyc, billing_card, billing_auto_charge), each with whose it is to do and where; null when it could not be checked.
+    ///
+    /// `GET /v3/agents/{id}/readiness`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_readiness(&self, id: &str) -> Result<AgentsAgentReadinessView> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/readiness", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Deploy an agent
+    ///
+    /// Makes the draft the next version and the version that runs, and keeps the one before in GET /v3/agents/{id}/versions. A draft agent goes live, a paused one is resumed, and a live one runs the new version from each conversation's next turn. label names the version in place of draft.label. With save_as_template the draft is also saved as an agent template; a deploy that fails takes it back. 409 for a stopped or archived agent, while the Composer is writing the draft, or when the draft is the version that runs; 422 with what the draft still lacks; 403 BUSINESS_034 while the account is not ready to run agents.
+    ///
+    /// `POST /v3/agents/{id}/deploy`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn deploy(&self, id: &str, request: &DeployAgentRequest) -> Result<AgentsAgentView> {
+        self.client
+            .send(
+                Method::POST,
+                &format!("/v3/agents/{}/deploy", crate::client::encode(id)),
                 &NoQuery {},
                 Some(request),
             )
@@ -353,24 +881,6 @@ impl<'a> Agents<'a> {
             .await
     }
 
-    /// Activate an agent
-    ///
-    /// Makes the latest version live. Contacts already added get their first wake; new contacts are messaged as they are added. Refused with 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge), its details keyed by what is missing.
-    ///
-    /// `POST /v3/agents/{id}/activate`
-    /// # Errors
-    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn activate(&self, id: &str) -> Result<AgentResponse> {
-        self.client
-            .send(
-                Method::POST,
-                &format!("/v3/agents/{}/activate", crate::client::encode(id)),
-                &NoQuery {},
-                None::<&()>,
-            )
-            .await
-    }
-
     /// Pause an agent
     ///
     /// Stops new turns; replies are queued for up to 24 hours and run on resume.
@@ -378,7 +888,7 @@ impl<'a> Agents<'a> {
     /// `POST /v3/agents/{id}/pause`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn pause(&self, id: &str) -> Result<AgentResponse> {
+    pub async fn pause(&self, id: &str) -> Result<AgentsAgentView> {
         self.client
             .send(
                 Method::POST,
@@ -391,12 +901,12 @@ impl<'a> Agents<'a> {
 
     /// Resume an agent
     ///
-    /// Makes a paused agent live again. Refused with 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge).
+    /// Makes a paused agent live again on the version it had; a deploy resumes it on its draft. Refused with 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge).
     ///
     /// `POST /v3/agents/{id}/resume`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn resume(&self, id: &str) -> Result<AgentResponse> {
+    pub async fn resume(&self, id: &str) -> Result<AgentsAgentView> {
         self.client
             .send(
                 Method::POST,
@@ -409,12 +919,12 @@ impl<'a> Agents<'a> {
 
     /// Stop an agent
     ///
-    /// Ends every instance and retires the agent. Final: a stopped agent cannot be resumed; it can then be archived or deleted.
+    /// Ends every conversation and retires the agent. Final: a stopped agent cannot be resumed; it can then be archived or deleted.
     ///
     /// `POST /v3/agents/{id}/stop`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn stop(&self, id: &str) -> Result<AgentResponse> {
+    pub async fn stop(&self, id: &str) -> Result<AgentsAgentView> {
         self.client
             .send(
                 Method::POST,
@@ -432,7 +942,7 @@ impl<'a> Agents<'a> {
     /// `POST /v3/agents/{id}/archive`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn archive(&self, id: &str) -> Result<AgentResponse> {
+    pub async fn archive(&self, id: &str) -> Result<AgentsAgentView> {
         self.client
             .send(
                 Method::POST,
@@ -445,12 +955,12 @@ impl<'a> Agents<'a> {
 
     /// Create an agent
     ///
-    /// Creates a draft agent on the calling context (a sender profile, or an organization key for an organization that carries senders of its own). With a goal alone, Sent writes the agent's definition from it and from the account: the answer's composer says where that stands (working, waiting on a question, blocked, done), open_items what the definition still lacks, and GET /v3/agents/{id} the result. Whatever else is sent with the goal is kept as the caller set it, and Sent writes the rest: name, mode, decisions, numbers_on_demand, templates_on_demand, orchestrator, voice_model, channels, sender_number_ids, lifetime, guardrails and voice. Without a goal, the agent is created from a spec (name, instructions, and the same fields, with tools). A model picked with key_source agent runs on the agent's own key for its provider, sent in provider_keys with the agent; a key is checked with its provider, kept sealed and never answered back. icon is the emoji the agent is listed with, and version_label names the first version. Every sender number id must be one of the context's own senders, active or still being set up. With template_id, the agent is made from an agent template the context can see (GET /v3/agents/templates): its definition is the template's, with no goal written, and only name and icon are taken beside it. Without a name it goes by the template's agent's name, or another first name, that no agent of the context goes by. Give it its Sent Numbers with PATCH /v3/agents/{id}. Activate it with POST /v3/agents/{id}/activate.
+    /// Creates a draft agent on the calling context (a sender profile, or an organization key for an organization that carries senders of its own), one of three ways. With a goal, Sent's Composer writes the draft from it and from the account: the answer's composer says where that stands (working, waiting on a question, blocked, done); sections sent beside the goal are kept as they were sent, and catalog_template_id records which of Sent's catalog templates the goal came from. With template_id, the draft is that agent template's (GET /v3/agents/templates), and only name and icon are taken beside it. Without either, the sections are the draft and name is required. channels.sender_ids must be the context's own senders. provider_keys are the agent's own keys for the models picked with key_source agent. Deploy it with POST /v3/agents/{id}/deploy.
     ///
     /// `POST /v3/agents`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn create(&self, request: &CreateAgentRequest) -> Result<AgentResponse> {
+    pub async fn create(&self, request: &CreateAgentRequest) -> Result<AgentsAgentView> {
         self.client
             .send(Method::POST, "/v3/agents", &NoQuery {}, Some(request))
             .await
@@ -458,12 +968,12 @@ impl<'a> Agents<'a> {
 
     /// List agents
     ///
-    /// Every agent of the calling sender profile, or of every profile for an organization key, oldest first. Status, active version and ids; GET /v3/agents/{id} adds the agent service's summary.
+    /// Every agent of the calling sender profile, or of every profile for an organization key, oldest first: each with its status, origin, the line it is listed by (goal_preview, its goal's first line), its channels and senders, the version that runs, and its conversations counted by state (pending, active, waiting, ended and total). GET /v3/agents/{id} reads one whole.
     ///
     /// `GET /v3/agents`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn list(&self) -> Result<AgentListResponse> {
+    pub async fn list(&self) -> Result<AgentsAgentListView> {
         self.client
             .send(Method::GET, "/v3/agents", &NoQuery {}, None::<&()>)
             .await
@@ -489,12 +999,12 @@ impl<'a> Agents<'a> {
 
     /// Get an agent
     ///
-    /// Status, active version, the agent's definition with what it still lacks before it can be activated (open_items), what the account still needs before it can run agents (account_items: KYC, a card on file, auto-charge), whether it can be deployed now (deployable), where Sent stands in writing it (composer: its state, its last message and the questions it asked) and a summary of the agent's activity.
+    /// The agent, its origin, the version that runs, its draft and where the Composer stands (its open questions and its last words), then its configuration in sections: basics, channels, models, connected_mcp_servers, skills and limits. While the agent is a draft the sections hold the draft; otherwise they hold the version that runs, and draft.has_changes says whether the draft differs (GET /v3/agents/{id}/draft). Versions, conversations, usage, readiness and the Composer's conversation have endpoints of their own.
     ///
     /// `GET /v3/agents/{id}`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn retrieve(&self, id: &str) -> Result<AgentResponse> {
+    pub async fn retrieve(&self, id: &str) -> Result<AgentsAgentView> {
         self.client
             .send(
                 Method::GET,
@@ -505,36 +1015,18 @@ impl<'a> Agents<'a> {
             .await
     }
 
-    /// Change an agent
+    /// Rename an agent or change its icon
     ///
-    /// With a message (what to change, in words, or the answer to a question the agent's composer asked), Sent changes the agent's definition and the answer says where that stands; no version is made until the definition is deployed. Without one, the fields sent change the agent's spec and the result is stored as a new version: a field left out keeps its value, a list sent replaces the list, and an object sent (orchestrator, lifetime, guardrails, voice) changes only the fields it names. Channels sent without voice take the voice block out. Instances of a live agent pick the new version up at their next wake. Changing the spec of a live or paused agent, beyond its name, is refused with 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge).
+    /// name and icon are how the agent is listed: saved at once, with no new version and no deploy. An empty icon takes it away. Its configuration changes in its draft (PATCH /v3/agents/{id}/draft) or through the Composer (POST /v3/agents/{id}/composer/messages), and a deploy makes it the version that runs.
     ///
     /// `PATCH /v3/agents/{id}`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn update(&self, id: &str, request: &UpdateAgentRequest) -> Result<AgentResponse> {
+    pub async fn update(&self, id: &str, request: &UpdateAgentRequest) -> Result<AgentsAgentView> {
         self.client
             .send(
                 Method::PATCH,
                 &format!("/v3/agents/{}", crate::client::encode(id)),
-                &NoQuery {},
-                Some(request),
-            )
-            .await
-    }
-
-    /// Deploy an agent's definition
-    ///
-    /// Makes the agent's definition its next version. A live or paused agent runs the new version from its next turn; a draft still needs POST /v3/agents/{id}/activate, which deploys its definition itself. Answers 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge; details are keyed by what is missing, and no version is made), 422 with what the definition still lacks, and 409 while Sent is still writing it or for an agent whose definition was never written from a goal or a message (send its spec with PATCH /v3/agents/{id}).
-    ///
-    /// `POST /v3/agents/{id}/deploy`
-    /// # Errors
-    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn deploy(&self, id: &str, request: &DeployAgentRequest) -> Result<AgentResponse> {
-        self.client
-            .send(
-                Method::POST,
-                &format!("/v3/agents/{}/deploy", crate::client::encode(id)),
                 &NoQuery {},
                 Some(request),
             )
@@ -576,6 +1068,41 @@ impl<'a> Agents<'a> {
             )
             .await
     }
+}
+
+/// The query parameters of `GET /v3/agents/{id}/usage`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsRetrieveUsageParams {
+    /// The `from` query parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The `to` query parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// The query parameters of `GET /v3/agents/{id}/composer/messages`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsListComposerMessagesParams {
+    /// The `afterSeq` query parameter.
+    #[serde(rename = "afterSeq", skip_serializing_if = "Option::is_none")]
+    pub after_seq: Option<i32>,
+}
+
+/// The query parameters of `GET /v3/agents/{id}/provider-keys/{provider}/models`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsListProviderModelsParams {
+    /// The key, on PUT. Checked with the provider, sealed, never answered back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+/// The query parameters of `GET /v3/agents/{id}/provider-keys/{provider}/voices`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsListProviderVoicesParams {
+    /// The `key` query parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// The query parameters of `GET /v3/agents/{id}/decisions`.

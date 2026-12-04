@@ -96,6 +96,15 @@ pub struct Account {
     pub profiles: Option<Vec<AccountProfile>>,
 }
 
+/// The `AddAgentMcpServerRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AddAgentMcpServerRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 /// The campaign's fields, at the top level. Send an `Idempotency-Key` so a retry does not file a second.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddBrandCampaignRequest {
@@ -357,7 +366,9 @@ pub struct AddVoiceChannelRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// One of your phone numbers, in E.164 format. Leave the field out entirely to be given a new one
-    /// instead; sending it empty is a refused request rather than a request for a new number.
+    /// instead; sending it empty is a refused request rather than a request for a new number. A new
+    /// number carries calls only, with no SMS campaign: to call and text from one number, get it on one of your campaigns with POST /v3/channels/sms/US/TEN_DLC/numbers
+    /// first and send it here once it has a sender_value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
     /// The US area code a new number should be in, as 212. Only for a request that leaves
@@ -424,33 +435,11 @@ pub struct AgentAccountItemResponse {
 /// The same shape as `AgentMutationRequest`.
 pub type AgentActionRequest = AgentMutationRequest;
 
-/// Where Sent stands in writing an agent's definition.
+/// The `AgentComposerMessageRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentComposerResponse {
-    /// working: still writing, read the agent again shortly. waiting: it asked the questions; answer
-    /// with a message. blocked: it is done for now and the definition still lacks the open_items.
-    /// done: the definition can be activated. failed or cancelled: send a message to go on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub questions: Option<Vec<AgentQuestionResponse>>,
-    /// Set only when the state is failed: budget_reached, limit_reached, stopped or failed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    /// The Composer's last words: what it did, what it plans and what it needs. Null before it has said anything.
+pub struct AgentComposerMessageRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-}
-
-/// The limits an agent works under. Two are gone, and a request that still sends one has the rest forwarded
-/// without it: max_concurrent_instances, which nothing ever enforced, and
-/// max_msgs_per_contact_per_day, since how much an agent says to a contact is its model's to judge.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentGuardrailsPayload {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub llm_budget_usd_per_day: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_consecutive_unanswered: Option<i32>,
 }
 
 /// One instance to start: the contact the agent works, by number or by id, and what it is told about the contact.
@@ -467,50 +456,11 @@ pub struct AgentInstanceRequest {
     pub context: Option<Value>,
 }
 
-/// The `AgentLifetimePayload` object.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentLifetimePayload {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ends_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply_window_days: Option<i32>,
-}
-
-/// The `AgentListResponse` object.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentListResponse {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub items: Option<Vec<AgentResponse>>,
-}
-
-/// The agent's orchestrator: the model that writes what a decision to message needs and sends it. What decides is Sent's, and no field of an agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentModelPayload {
-    /// anthropic, openai or openrouter.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    /// Whose key pays for the model: sent (Sent's, the default) or agent, the agent's own key for the provider (provider_keys). An OpenRouter model runs only on the agent's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_source: Option<String>,
-}
+/// The same shape as `AgentMutationRequest`.
+pub type AgentMcpServerRequest = AgentMutationRequest;
 
 /// The same shape as `EmptyRequest`.
 pub type AgentMutationRequest = EmptyRequest;
-
-/// One thing a definition still lacks.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentOpenItemResponse {
-    /// The field of the definition, as a path (for example channels.sender_number_ids).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<String>,
-    /// What is missing, in words.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
 
 /// Whether the calling account can run agents, and what it still needs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -523,131 +473,35 @@ pub struct AgentPrerequisitesResponse {
     pub account_items: Option<Vec<AgentAccountItemResponse>>,
 }
 
-/// A question Sent needs answered to go on writing the definition. Answer in words, with a message.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentQuestionResponse {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    /// text, choice (one of options), sent_number, contacts, connection,
-    /// deploy, or account (finish what account_items lists, then say so).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub options: Option<Vec<String>>,
-    /// What Sent set or found in the turn that ended with this question, to read above it. Null when it said nothing.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    /// For a choice that asks a yes to an act heavier than a write (sending, spending, filing, deleting): the
-    /// Sent tool Sent would call, such as messages.send. Only a person in the Sent Dashboard can approve it, by
-    /// answering act_yes; a message sent through the API does not. Null for any other question.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act: Option<String>,
-    /// The arguments that tool would be called with, exactly. Null when act is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act_arguments: Option<Value>,
-    /// The one of options that approves the act. Null when act is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act_yes: Option<String>,
-}
+/// The same shape as `AgentMutationRequest`.
+pub type AgentProviderKeyRequest = AgentMutationRequest;
 
-/// The `AgentResponse` object.
+/// The `AgentSectionsRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentResponse {
+pub struct AgentSectionsRequest {
+    /// goal (the prompt the agent runs on), mode (reactive or proactive) and decisions (auto, confirm, confirm_messages or confirm_calls).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub basics: Option<Value>,
+    /// sender_ids (the context's own senders), numbers_on_demand and templates_on_demand. types is named from the senders and not taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub organization_id: Option<String>,
+    pub channels: Option<Value>,
+    /// orchestrator (provider, model, key_source) and voice (provider,
+    /// model, voice, language, key_source, call). An agent takes calls only with a voice model
+    /// that hears and speaks them. key_source: agent runs on the agent's own key (/provider-keys).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub models: Option<Value>,
+    /// The agent's MCP servers (/mcp-servers) and the tools it may call on each: [{ "server_id", "tools" }].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// The emoji the agent is listed with; null when it has none.
+    pub connected_mcp_servers: Option<Value>,
+    /// The skills it follows, each whole: id, name, description, markdown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
+    pub skills: Option<Value>,
+    /// lifetime (type, ends_at).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub limits: Option<Value>,
+    /// What the next version is called, at most 80 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_version: Option<i32>,
-    /// The spec version the agent service holds after this call; null on reads that did not write one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<i32>,
-    /// What the agent's latest version is called, on a read that fetched the summary; null otherwise, and for a version made before versions had labels. Every version is in GET /v3/agents/{id}/versions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version_label: Option<String>,
-    /// The agent service's own view (counts, usage, versions), when the read fetched it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub summary: Option<Value>,
-    /// The voice agent the agent answers calls as (agent_…, the id voice numbers are bound to), null when it has no voice.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice_agent_id: Option<String>,
-    /// The agent as it is defined: its basics, channels, models, skills, connections and webhooks. Null when none is on file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub definition: Option<Value>,
-    /// What the definition still lacks before the agent can be activated. Empty when nothing is missing; null when no definition is on file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open_items: Option<Vec<AgentOpenItemResponse>>,
-    /// What the account still needs before it can run agents: kyc, billing_card or
-    /// billing_auto_charge, each with whose it is to do and where. Deploying, activating and resuming are refused
-    /// with BUSINESS_034 until it is empty. Empty when nothing is missing; null when it could not be checked,
-    /// or on an answer that does not carry the definition.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account_items: Option<Vec<AgentAccountItemResponse>>,
-    /// Whether the agent can be deployed now: its definition lacks nothing (open_items) and neither does the account (account_items).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub deployable: Option<bool>,
-    /// Where Sent stands in writing the definition from a goal or a message. Null for an agent that was only ever given a spec.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub composer: Option<AgentComposerResponse>,
-    /// The agent template a deploy with save_as_template saved; left out otherwise.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub template: Option<AgentsAgentTemplateResponse>,
-}
-
-/// The `AgentSpecRequest` object.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentSpecRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender_number_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tools: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lifetime: Option<AgentLifetimePayload>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub guardrails: Option<AgentGuardrailsPayload>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<Value>,
-    /// Who opens the conversation: reactive (the agent answers whoever writes or calls its numbers and never reaches out first) or proactive (it reaches out to each contact it is given).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<String>,
-    /// auto (the agent acts on each decision), confirm (it waits for each decision to message or to call a contact to be confirmed, see /v3/agents/{id}/decisions), confirm_messages (only each decision to message waits) or confirm_calls (only each decision to call waits).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decisions: Option<String>,
-    /// Whether the agent gets a number itself in a country where the context has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub numbers_on_demand: Option<bool>,
-    /// Whether the agent writes the templates it needs itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub templates_on_demand: Option<bool>,
-    /// The agent's orchestrator, the model that plans for the whole agent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orchestrator: Option<AgentModelPayload>,
-    /// The voice model and voice for the agent's calls.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice_model: Option<AgentVoiceModelPayload>,
-    /// One emoji the agent is listed with. An empty string takes it away. Not part of a version.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
-    /// What the version this request makes is called, at most 80 characters. Left out, the version says what changed since the one before.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version_label: Option<String>,
+    pub label: Option<String>,
 }
 
 /// One version of an agent: what a deploy, or a change to its spec, made.
@@ -663,7 +517,7 @@ pub struct AgentVersionResponse {
     pub created_at: Option<String>,
     /// Whether this is the version the agent runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active: Option<bool>,
+    pub live: Option<bool>,
 }
 
 /// An agent's versions, the newest first.
@@ -677,22 +531,6 @@ pub struct AgentVersionsResponse {
     pub latest_version: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub versions: Option<Vec<AgentVersionResponse>>,
-}
-
-/// The voice model and voice picked for an agent's calls. An OpenAI Realtime model (gpt-realtime-2.1, gpt-realtime-2.1-mini), an OpenAI Live model (gpt-live-1.1, gpt-live-1), one of ElevenLabs' speech to speech models (eleven_realtime_v1_mini, eleven_realtime_v1_max) or one of Google's Gemini Live models (gemini-3.8-live, gemini-3.8-live-extended-thinking) or Phonic's (phonic-1, on Sent's key only) hears and speaks the calls itself, in that voice. Any other pick is kept as the choice, and those calls are spoken by Sent's standard speech.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct AgentVoiceModelPayload {
-    /// openai, elevenlabs, google or phonic.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    /// The voice of that model: a name (OpenAI, Google) or a voice id (ElevenLabs, Phonic).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<String>,
-    /// sent (the default) or agent. Phonic's models run on Sent's key only.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_source: Option<String>,
 }
 
 /// Body of an agent.* webhook (Sent Agents). The event is the agent service's own record,
@@ -738,6 +576,176 @@ pub struct AgentEventPayload {
     /// The event's own fields (outcome, reason, ...), exactly as the agent service recorded them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
+}
+
+/// One thing an account still needs before it can run an agent, as CustomerMcp names it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAccountItem {
+    /// kyc, billing_card or billing_auto_charge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What to do, in words a person can act on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Whose it is to do: this_account or organization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// Where in the dashboard it is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// Why the Composer failed: budget_reached, limit_reached, stopped or failed, and in words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentComposerError {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// The Composer's latest words with text in its conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentComposerMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// A question for the caller, answered in words. Kind says how to ask it: text, choice (one of
+/// Options), or something the caller carries out and then reports (sent_number, contacts,
+/// connection, deploy). Note is what the Composer set or found in the turn, to read above the
+/// question: a turn that ends with a question has no other words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentComposerQuestion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// For a choice that asks the caller's yes to an act heavier than a write (sending, spending, filing,
+    /// deleting): the Sent tool the Composer will call, as it is listed (messages.send). The Composer calls it
+    /// only after a person in the dashboard answers ActYes, once, and only with
+    /// ActArguments. Null for any other question; the three are set together or not at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<String>,
+    /// The arguments the tool will be called with, exactly: what the caller says yes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_arguments: Option<Value>,
+    /// The one of Options that approves the act, as it is written there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_yes: Option<String>,
+}
+
+/// The Composer's latest view on an agent: whether it needs anyone, and what it last said. Its whole state and its
+/// conversation are its own resource (GET …/composer, GET …/composer/messages).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentComposerView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub questions: Option<Vec<AgentsAgentComposerQuestion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<AgentsAgentComposerError>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_message: Option<AgentsAgentComposerMessage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+/// The draft beside the version that runs: whether it differs (always for a draft agent), what its version will be
+/// called, and when it last changed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentDraftView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_changes: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+/// A listed agent's channels and the senders that give them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentListChannels {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_ids: Option<Vec<String>>,
+}
+
+/// An agent as a list shows it: the agent itself, the line it is listed by (its goal's first line), its channels
+/// and senders, the version that runs and its conversations counted by state. The rest is the read of one agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentListItemView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<AgentsAgentOriginView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<AgentsAgentListChannels>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instances: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+/// A page of agents as a list shows them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentListView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<AgentsAgentListItemView>>,
+}
+
+/// One thing a definition still lacks before the agent can be activated: where (a path, as channels.sender_number_ids), and in words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentOpenItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// Where an agent came from: scratch, catalog_template or saved_template, with the template's id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentOriginView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
+}
+
+/// Whether the draft can become the next version (GET …/readiness): what blocks it (errors, by field),
+/// what does not but should be known (warnings: a number that will not ring the agent), and what the account
+/// still needs (account_items; null when it could not be checked).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentReadinessView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors: Option<Vec<AgentsAgentOpenItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<AgentsAgentOpenItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_items: Option<Vec<AgentsAccountItem>>,
 }
 
 /// An instance and the contact it works, with the contact's number.
@@ -804,6 +812,73 @@ pub struct AgentsAgentTemplateResponse {
     pub updated_at: Option<String>,
 }
 
+/// The version that runs: its number, what it is called and when it was deployed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentVersionView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+}
+
+/// An agent as every host answers it (EPIC-4429, the agent API revamp): the public API, the dashboard's routes and
+/// Sent MCP. The agent itself, the version that runs, the draft and the Composer, then its configuration in the
+/// dashboard's sections. While the agent is a draft the sections hold the draft; otherwise they hold the version
+/// that runs, and draft.has_changes says whether the draft differs (GET …/draft reads it). Lists and
+/// activity are sub-resources: versions, instances, usage, readiness, the Composer's conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<String>,
+    /// The sender profile the agent runs on; null for an agent on the organization itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// draft, live, paused, stopped or archived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<AgentsAgentOriginView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+    /// The version that runs; null while the agent is a draft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<AgentsAgentVersionView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<AgentsAgentDraftView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composer: Option<AgentsAgentComposerView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basics: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_mcp_servers: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Value>,
+    /// The agent's conversations counted by state (pending, active, waiting, ended,
+    /// total), as the list counts them; null when the agent service holds nothing of the agent. The
+    /// conversations themselves are the instances sub-resource.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instances: Option<Value>,
+    /// The agent template a deploy with save_as_template saved; left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<AgentsAgentTemplateResponse>,
+}
+
 /// Billing contact information for a profile.
 /// Required when billing_model is "profile" or "profile_and_organization".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -831,6 +906,17 @@ pub struct BillingContact {
     pub phone: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+}
+
+/// The card a payment was made with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct BillingPaymentMethodV3Response {
+    /// Card brand, e.g. visa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    /// Last four digits of the card number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last4: Option<String>,
 }
 
 /// Who pays for what a sender profile sends.
@@ -865,6 +951,64 @@ pub struct SenderProfileBilling {
     /// Whether the organization pays, rather than the profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherit: Option<bool>,
+}
+
+/// One transaction of the account's billing history: a card payment, or a fee or credit on the balance.
+/// Message charges are not listed (each message's webhook carries its own price).
+/// Fields that do not apply to a transaction are left out rather than sent as null.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct BillingTransactionV3Response {
+    /// Unique identifier of the transaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What the transaction is: payment (a card top-up or automatic top-up, in any status),
+    ///             fee (a 10DLC or RCS fee taken from the balance, or a refund of one) or credit (credit Sent added
+    ///             to the balance). description says which.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// pending, completed or failed. Only a payment can be pending or failed; a fee
+    ///             or credit is listed once it has been applied to the balance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Signed amount, in Currency: positive for a payment or a credit, negative for a fee
+    ///             (positive for a fee's refund). Only a completed transaction changed the balance: a pending or
+    ///             failed payment shows what was attempted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f64>,
+    /// Currency of Amount. Always USD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// The balance right after this transaction. Fees and credits only: a payment's own row never moved
+    ///             the balance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balance_after: Option<f64>,
+    /// What the transaction was, e.g. "10DLC campaign maintenance fee · Spring promo (CX4F2A1)": the fee and
+    ///             the campaign, brand or RCS agent it was charged for, or the kind of payment or credit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The card that paid. Payments made with a card only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payment_method: Option<BillingPaymentMethodV3Response>,
+    /// How much of the payment has been refunded. Completed payments only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_refunded: Option<f64>,
+    /// How much of the payment is under dispute or was lost to one. Completed payments only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_disputed: Option<f64>,
+    /// When the transaction was created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+}
+
+/// The `BillingTransactionsListV3Response` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct BillingTransactionsListV3Response {
+    /// The transactions on this page, newest first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transactions: Option<Vec<BillingTransactionV3Response>>,
+    /// Pagination metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pagination: Option<PaginationMeta>,
 }
 
 /// Business details and address for brand KYC
@@ -1492,6 +1636,9 @@ pub struct CallEventPayload {
     /// recorded the charge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<f64>,
+    /// The currency of price: always USD. Sent with price and omitted without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
     /// The machine-readable reason the call did not complete. Only on call.failed, and omitted
     /// when no reason was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1957,6 +2104,15 @@ pub struct AccountChannels {
     pub rcs: Option<AccountRcsChannel>,
 }
 
+/// The `CompleteAgentMcpSignInRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CompleteAgentMcpSignInRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
 /// The `CompleteProfileRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CompleteProfileRequest {
@@ -2026,6 +2182,13 @@ pub struct ComplianceRequirement {
     /// Most entries this value accepts, where the market caps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_items: Option<i32>,
+    /// Regular expression the value must match, where the market sets one. Matched against the trimmed value; a number
+    /// is matched as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    /// What a value that does not match pattern is refused with, where the market words it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_message: Option<String>,
     /// Shape of each entry, when this requirement is a list of objects rather than of scalars.
     ///
     /// The compliance value stays null in the setup body like every other blank —
@@ -2375,63 +2538,51 @@ pub struct MarketNumbers {
 /// The `CreateAgentRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateAgentRequest {
+    /// goal (the prompt the agent runs on), mode (reactive or proactive) and decisions (auto, confirm, confirm_messages or confirm_calls).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basics: Option<Value>,
+    /// sender_ids (the context's own senders), numbers_on_demand and templates_on_demand. types is named from the senders and not taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Value>,
+    /// orchestrator (provider, model, key_source) and voice (provider,
+    /// model, voice, language, key_source, call). An agent takes calls only with a voice model
+    /// that hears and speaks them. key_source: agent runs on the agent's own key (/provider-keys).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<Value>,
+    /// The agent's MCP servers (/mcp-servers) and the tools it may call on each: [{ "server_id", "tools" }].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_mcp_servers: Option<Value>,
+    /// The skills it follows, each whole: id, name, description, markdown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<Value>,
+    /// lifetime (type, ends_at).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Value>,
+    /// What the next version is called, at most 80 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// The first name the agent goes by. Left out with a goal or a template, Sent picks one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender_number_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tools: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lifetime: Option<AgentLifetimePayload>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub guardrails: Option<AgentGuardrailsPayload>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<Value>,
-    /// Who opens the conversation: reactive (the agent answers whoever writes or calls its numbers and never reaches out first) or proactive (it reaches out to each contact it is given).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<String>,
-    /// auto (the agent acts on each decision), confirm (it waits for each decision to message or to call a contact to be confirmed, see /v3/agents/{id}/decisions), confirm_messages (only each decision to message waits) or confirm_calls (only each decision to call waits).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decisions: Option<String>,
-    /// Whether the agent gets a number itself in a country where the context has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub numbers_on_demand: Option<bool>,
-    /// Whether the agent writes the templates it needs itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub templates_on_demand: Option<bool>,
-    /// The agent's orchestrator, the model that plans for the whole agent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orchestrator: Option<AgentModelPayload>,
-    /// The voice model and voice for the agent's calls.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice_model: Option<AgentVoiceModelPayload>,
-    /// One emoji the agent is listed with. An empty string takes it away. Not part of a version.
+    /// One emoji the agent is listed with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// What the version this request makes is called, at most 80 characters. Left out, the version says what changed since the one before.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version_label: Option<String>,
-    /// What the agent should do, in the caller's own words. With a goal, Sent writes the agent's definition: the
-    /// name, the instructions and the senders are worked out from it and from the account. The name, orchestrator,
-    /// channels, sender numbers, lifetime, guardrails and voice sent with it are kept; instructions and tools are
-    /// not taken with a goal, because Sent writes them. Without a goal, the request is the agent's spec and
-    /// name is required.
+    /// What the agent should do, in the caller's own words. Sent's Composer writes the rest of the agent from it and
+    /// from the account; the sections sent beside it are kept as they were sent. Without a goal or a template, the
+    /// sections are the agent's draft and name is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
-    /// The agent's own model provider keys, by provider (openai, anthropic, openrouter,
-    /// elevenlabs, google), for the models picked with key_source: agent. Each is checked with its provider
-    /// and kept sealed; none is ever answered back.
+    /// The agent's own model provider keys, by provider (anthropic, openai, google,
+    /// openrouter), for the models picked with key_source: agent. Each is checked with its
+    /// provider and kept sealed; none is ever answered back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_keys: Option<HashMap<String, String>>,
-    /// An agent template (GET /v3/agents/templates) the agent is made from: its definition becomes the new
-    /// agent's, with no goal written. Only name and icon are taken beside it. The agent is named
-    /// name, or as the template's agent was when no agent of the context goes by that name.
+    /// An agent template (GET /v3/agents/templates) the agent is made from. Only name and icon are taken beside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template_id: Option<String>,
+    /// One of Sent's catalog templates the goal was started from, by its id: recorded as the agent's origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_template_id: Option<String>,
 }
 
 /// The `CreateBrandCampaignRequest` object.
@@ -2716,6 +2867,28 @@ pub struct CreateWebhookV3Request {
     pub agent_id: Option<String>,
 }
 
+/// The `CreateWhatsappEmbeddedSignupRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CreateWhatsappEmbeddedSignupRequest {
+    /// Sandbox flag - when true, the operation is simulated without side effects
+    /// Useful for testing integrations without actual execution
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
+    /// Where to send the browser when the business is done, with status (connected or
+    /// cancelled) and your state added to the query. An absolute https URL; http only on localhost.
+    /// Its origin also receives the outcome as a postMessage when you opened the link in a popup.
+    /// Omit it and the page tells the business it can close the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_url: Option<String>,
+    /// A value of your own, such as your id for the business, handed back unchanged on return_url.
+    /// Up to 256 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// How long the link can be opened, in seconds. Defaults to 3600; between 300 and 86400.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl: Option<i32>,
+}
+
 /// The `DecideAgentDecisionRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct DecideAgentDecisionRequest {
@@ -2770,6 +2943,9 @@ pub struct DeployAgentRequest {
     /// answer's template is the one saved. False by default. Nothing is saved when the deploy is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_as_template: Option<bool>,
+    /// What this version is called, at most 80 characters; overrides draft.label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Configuration for AUTHENTICATION category templates
@@ -3444,6 +3620,9 @@ pub enum TcrVertical {
 }
 
 /// The same shape as `EmptyRequest`.
+pub type GetAgentCallTranscriptRequest = EmptyRequest;
+
+/// The same shape as `EmptyRequest`.
 pub type GetAgentDecisionRequest = EmptyRequest;
 
 /// The same shape as `EmptyRequest`.
@@ -3454,6 +3633,15 @@ pub type GetAgentRequest = EmptyRequest;
 
 /// The same shape as `EmptyRequest`.
 pub type GetAgentTemplateRequest = EmptyRequest;
+
+/// The same shape as `EmptyRequest`.
+pub type GetAgentUsageRequest = EmptyRequest;
+
+/// The same shape as `EmptyRequest`.
+pub type GetAgentVersionRequest = EmptyRequest;
+
+/// The same shape as `EmptyRequest`.
+pub type GetBillingTransactionsV3Request = EmptyRequest;
 
 /// The same shape as `EmptyRequest`.
 pub type GetBrandCampaignsRequest = EmptyRequest;
@@ -3529,6 +3717,16 @@ pub type GetWebhookV3Request = EmptyRequest;
 
 /// The same shape as `EmptyRequest`.
 pub type GetWebhooksV3Request = EmptyRequest;
+
+/// The `GrantAgentMcpServerRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GrantAgentMcpServerRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+    /// What the version a running agent makes is called, at most 80 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
 
 /// The same shape as `MutationRequest`.
 pub type HangupCallRequest = MutationRequest;
@@ -3611,6 +3809,16 @@ pub struct InboundMessageEventPayload {
     /// The conversation (agent × contact) the reply belongs to, when it belongs to one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_instance_id: Option<String>,
+    /// What receiving this message was charged, in USD. Omitted when it cost nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<f64>,
+    /// The currency of price: always USD. Sent with price and omitted without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// The segments Price was charged for: always 1 for a received message. Omitted with
+    ///             price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<i32>,
     /// When the message was received, in UTC (yyyy-MM-ddTHH:mm:ssZ).
     pub received_at: String,
 }
@@ -3743,6 +3951,14 @@ pub struct LinkEventPayload {
     /// show it to a human rather than branching on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_outcome: Option<String>,
+}
+
+/// The `ListAgentComposerMessagesRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ListAgentComposerMessagesRequest {
+    /// Only the messages after this one; 0, the default, from the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_seq: Option<i32>,
 }
 
 /// The same shape as `EmptyRequest`.
@@ -4196,6 +4412,22 @@ pub struct MessageEventPayload {
     /// this channel". Omitted whenever reason_code is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// message.charged only: what the message was charged, in USD, channel cost plus markup, for every
+    /// segment. Omitted on every other sub-type, message.delivered and message.failed included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<f64>,
+    /// The currency of price: always USD. Sent with price and omitted without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// The SMS segments Price was charged for; 1 on every other channel. Sent with
+    ///             price and omitted with it or when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<i32>,
+    /// message.charged only: the charge this event reports, stable across a redelivery of it. A message can be
+    /// charged more than once (a carrier-reported failure, then the delivery of the attempt it was rerouted to), and
+    /// each charge is its own event with its own charge_id. Omitted on every other sub-type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charge_id: Option<String>,
 }
 
 /// One market the profile can send MMS in.
@@ -4243,6 +4475,19 @@ pub struct NumberLookupResult {
     pub is_voip: Option<bool>,
 }
 
+/// A country a sender type can also send to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct NumberTypeDestination {
+    /// ISO-3166 alpha-2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The dialling prefix of the recipients it reaches there, digits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+}
+
 /// One sender type in the country: what it is and costs, the sender id pattern, and under Compliance
 /// everything its compliance asks the caller to provide.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -4255,6 +4500,10 @@ pub struct NumberTypeEntry {
     pub capabilities: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_way: Option<bool>,
+    /// The other countries a live sender of this type can also send to. Empty when it reaches its own country
+    ///             only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_countries: Option<Vec<NumberTypeDestination>>,
     /// The pattern a sender id you choose must match, for a type whose sender you name (an alphanumeric sender id),
     /// as the market configures it and POST /v3/channels/sms enforces it. A .NET regex written per market by
     /// an admin, so not held to the plain syntax of the compliance regexes. Null when the sender is assigned or any
@@ -4265,14 +4514,16 @@ pub struct NumberTypeEntry {
     /// Registration fees (a US 10DLC brand, campaign or resubmission) are not listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fees: Option<Vec<RequirementFee>>,
-    /// The type's service terms, e.g. MLT and CLT.
+    /// The type's service terms, e.g. MLT and CLT; empty when the country has no market for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<Vec<RequirementTimeline>>,
-    /// How long the type takes to go live.
+    /// How long the type takes to go live; null when the country has no market for it or its market sets no ETA.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eta: Option<RequirementTimeline>,
-    /// Everything its compliance asks for: each value keyed as the market's brand takes it (compliance.brand on
-    /// POST and PATCH /v3/channels/{channel}/{country}/{type}) to a RequirementRule, then
+    /// Everything its compliance asks for, keyed as POST and PATCH /v3/channels/{channel}/{country}/{type}
+    /// take it, each to a RequirementRule: on a market that registers with a regime (US TEN_DLC),
+    /// brand and campaign, each an OBJECT whose fields are its members; every other value
+    /// flat at the top level, an admin's fields included. Then
     /// documents, the files it asks for (a list of RequirementDocument). Only documents
     /// when the type registers with nobody and asks for no files, it is an empty list.
     ///
@@ -4880,7 +5131,8 @@ pub struct RequirementFee {
     /// How many Periods between charges; null for a one-time fee.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<i32>,
-    /// When the fee is charged: ACTIVATION, when the number is activated.
+    /// When the fee is charged: SUBMISSION, when you request the sender; PROVIDER_SUBMISSION, when
+    ///             the request is submitted to the provider; ACTIVATION, when the number is activated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charge_on: Option<String>,
 }
@@ -5571,6 +5823,9 @@ pub struct SuppliedCompliance {
     /// the market has been given none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub documents: Option<Vec<SuppliedDocument>>,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// A document a market asked for and has been given.
@@ -5618,6 +5873,15 @@ pub struct Template {
     /// TemplateResponseSchemaTests pins the field as optional so it cannot be reintroduced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_reply_action: Option<String>,
+    /// Where the auto-reply applies, with auto_reply_number_type and auto_reply_sender: the
+    /// channel (sms, whatsapp, rcs), on sms narrowed to one number type or one
+    /// of the account's own numbers. All absent: the whole account. Read-only here; set in the dashboard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_channel: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_number_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_sender: Option<String>,
     /// Template language code (e.g., en_US)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -5790,6 +6054,9 @@ pub struct ToggleWebhookStatusV3Request {
     pub is_active: bool,
 }
 
+/// The same shape as `AgentSectionsRequest`.
+pub type UpdateAgentDraftRequest = AgentSectionsRequest;
+
 /// The `UpdateAgentInstanceRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateAgentInstanceRequest {
@@ -5801,50 +6068,12 @@ pub struct UpdateAgentInstanceRequest {
 /// The `UpdateAgentRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateAgentRequest {
+    /// The first name the agent goes by. Never blank.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender_number_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tools: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lifetime: Option<AgentLifetimePayload>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub guardrails: Option<AgentGuardrailsPayload>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<Value>,
-    /// Who opens the conversation: reactive (the agent answers whoever writes or calls its numbers and never reaches out first) or proactive (it reaches out to each contact it is given).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<String>,
-    /// auto (the agent acts on each decision), confirm (it waits for each decision to message or to call a contact to be confirmed, see /v3/agents/{id}/decisions), confirm_messages (only each decision to message waits) or confirm_calls (only each decision to call waits).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decisions: Option<String>,
-    /// Whether the agent gets a number itself in a country where the context has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub numbers_on_demand: Option<bool>,
-    /// Whether the agent writes the templates it needs itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub templates_on_demand: Option<bool>,
-    /// The agent's orchestrator, the model that plans for the whole agent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orchestrator: Option<AgentModelPayload>,
-    /// The voice model and voice for the agent's calls.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice_model: Option<AgentVoiceModelPayload>,
-    /// One emoji the agent is listed with. An empty string takes it away. Not part of a version.
+    /// One emoji the agent is listed with; an empty string takes it away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// What the version this request makes is called, at most 80 characters. Left out, the version says what changed since the one before.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version_label: Option<String>,
-    /// What to change, in the caller's own words, or the answer to a question the agent's composer asked.
-    /// With a message, Sent changes the agent's definition and no other field of this request is read.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
 }
 
 /// The `UpdateAgentTemplateRequest` object.
@@ -6964,4 +7193,22 @@ pub enum WhatsappChannelStateStatus {
     /// A value this version does not list; Sent may add values.
     #[serde(untagged)]
     Other(String),
+}
+
+/// A link whoever holds a business's Meta account opens to connect its WhatsApp, to a sender profile or the organization
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct WhatsappEmbeddedSignupResponse {
+    /// The organization the link belongs to
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<String>,
+    /// The sender profile the WhatsApp account will be connected to; null for the organization's own account
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    /// The page to send the business to, by redirect or in a popup. A secret until it expires: hand it only to the
+    /// business it is for, and do not log it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// When the link can no longer be opened (UTC)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
 }

@@ -5,6 +5,8 @@
 
 /// The `agents` resource.
 pub mod agents;
+/// The `billing` resource.
+pub mod billing;
 /// The `channels` resource.
 pub mod channels;
 /// The `compliance` resource.
@@ -99,6 +101,11 @@ impl Client {
     #[must_use]
     pub fn me(&self) -> me::Me<'_> {
         me::Me { client: self }
+    }
+    /// The `billing` resource.
+    #[must_use]
+    pub fn billing(&self) -> billing::Billing<'_> {
+        billing::Billing { client: self }
     }
     /// The `agents` resource.
     #[must_use]

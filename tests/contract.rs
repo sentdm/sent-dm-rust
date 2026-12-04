@@ -1021,6 +1021,19 @@ async fn channels_create_sms() {
 }
 
 #[tokio::test]
+async fn channels_create_whatsapp_embedded_signup() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: CreateWhatsappEmbeddedSignupRequest = serde_json::from_str(r#"{"sandbox": false, "return_url": "https://app.example.com/settings/whatsapp", "state": "client-1842", "ttl": 3600}"#).expect("the example decodes");
+    client
+        .channels()
+        .create_whatsapp_embedded_signup(&request)
+        .await
+        .expect("channels.create_whatsapp_embedded_signup against the mock");
+}
+
+#[tokio::test]
 async fn channels_markets_list() {
     let Some(client) = client() else {
         return;
@@ -1324,6 +1337,306 @@ async fn me_retrieve() {
 }
 
 #[tokio::test]
+async fn billing_list_transactions() {
+    let Some(client) = client() else {
+        return;
+    };
+    let params = sent::resources::billing::BillingListTransactionsParams {
+        page: Some(1),
+        page_size: Some(2),
+        ..Default::default()
+    };
+    client
+        .billing()
+        .list_transactions(&params)
+        .await
+        .expect("billing.list_transactions against the mock");
+}
+
+#[tokio::test]
+async fn agents_retrieve_version() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .retrieve_version("3fa85f64-5717-4562-b3fc-2c963f66afa6", "1")
+        .await
+        .expect("agents.retrieve_version against the mock");
+}
+
+#[tokio::test]
+async fn agents_retrieve_usage() {
+    let Some(client) = client() else {
+        return;
+    };
+    let params = sent::resources::agents::AgentsRetrieveUsageParams {
+        ..Default::default()
+    };
+    client
+        .agents()
+        .retrieve_usage("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
+        .await
+        .expect("agents.retrieve_usage against the mock");
+}
+
+#[tokio::test]
+async fn agents_retrieve_call_transcript() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .retrieve_call_transcript(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "example",
+        )
+        .await
+        .expect("agents.retrieve_call_transcript against the mock");
+}
+
+#[tokio::test]
+async fn agents_retrieve_composer() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .retrieve_composer("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.retrieve_composer against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_composer_messages() {
+    let Some(client) = client() else {
+        return;
+    };
+    let params = sent::resources::agents::AgentsListComposerMessagesParams { after_seq: Some(1) };
+    client
+        .agents()
+        .list_composer_messages("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
+        .await
+        .expect("agents.list_composer_messages against the mock");
+}
+
+#[tokio::test]
+async fn agents_send_composer_message() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: AgentComposerMessageRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .send_composer_message("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
+        .await
+        .expect("agents.send_composer_message against the mock");
+}
+
+#[tokio::test]
+async fn agents_retry_composer() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .retry_composer("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.retry_composer against the mock");
+}
+
+#[tokio::test]
+async fn agents_cancel_composer() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .cancel_composer("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.cancel_composer against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_mcp_servers() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .list_mcp_servers("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.list_mcp_servers against the mock");
+}
+
+#[tokio::test]
+async fn agents_create_mcp_server() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: AddAgentMcpServerRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .create_mcp_server("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
+        .await
+        .expect("agents.create_mcp_server against the mock");
+}
+
+#[tokio::test]
+async fn agents_start_mcp_sign_in() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .start_mcp_sign_in(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        )
+        .await
+        .expect("agents.start_mcp_sign_in against the mock");
+}
+
+#[tokio::test]
+async fn agents_complete_mcp_sign_in() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: CompleteAgentMcpSignInRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .complete_mcp_sign_in(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            &request,
+        )
+        .await
+        .expect("agents.complete_mcp_sign_in against the mock");
+}
+
+#[tokio::test]
+async fn agents_refresh_mcp_server() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .refresh_mcp_server(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        )
+        .await
+        .expect("agents.refresh_mcp_server against the mock");
+}
+
+#[tokio::test]
+async fn agents_grant_mcp_server() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: GrantAgentMcpServerRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .grant_mcp_server(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            &request,
+        )
+        .await
+        .expect("agents.grant_mcp_server against the mock");
+}
+
+#[tokio::test]
+async fn agents_delete_mcp_server() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .delete_mcp_server(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        )
+        .await
+        .expect("agents.delete_mcp_server against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_provider_keys() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .list_provider_keys("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.list_provider_keys against the mock");
+}
+
+#[tokio::test]
+async fn agents_put_provider_key() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: AgentProviderKeyRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .put_provider_key("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &request)
+        .await
+        .expect("agents.put_provider_key against the mock");
+}
+
+#[tokio::test]
+async fn agents_delete_provider_key() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: AgentProviderKeyRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .delete_provider_key("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &request)
+        .await
+        .expect("agents.delete_provider_key against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_provider_models() {
+    let Some(client) = client() else {
+        return;
+    };
+    let params = sent::resources::agents::AgentsListProviderModelsParams {
+        ..Default::default()
+    };
+    client
+        .agents()
+        .list_provider_models("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &params)
+        .await
+        .expect("agents.list_provider_models against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_provider_voices() {
+    let Some(client) = client() else {
+        return;
+    };
+    let params = sent::resources::agents::AgentsListProviderVoicesParams {
+        ..Default::default()
+    };
+    client
+        .agents()
+        .list_provider_voices("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &params)
+        .await
+        .expect("agents.list_provider_voices against the mock");
+}
+
+#[tokio::test]
 async fn agents_list_decisions() {
     let Some(client) = client() else {
         return;
@@ -1369,6 +1682,57 @@ async fn agents_decide_decision() {
         )
         .await
         .expect("agents.decide_decision against the mock");
+}
+
+#[tokio::test]
+async fn agents_retrieve_draft() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .retrieve_draft("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.retrieve_draft against the mock");
+}
+
+#[tokio::test]
+async fn agents_update_draft() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: UpdateAgentDraftRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .update_draft("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
+        .await
+        .expect("agents.update_draft against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_readiness() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .list_readiness("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.list_readiness against the mock");
+}
+
+#[tokio::test]
+async fn agents_deploy() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: DeployAgentRequest = serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .deploy("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
+        .await
+        .expect("agents.deploy against the mock");
 }
 
 #[tokio::test]
@@ -1546,18 +1910,6 @@ async fn agents_delete_template() {
 }
 
 #[tokio::test]
-async fn agents_activate() {
-    let Some(client) = client() else {
-        return;
-    };
-    client
-        .agents()
-        .activate("3fa85f64-5717-4562-b3fc-2c963f66afa6")
-        .await
-        .expect("agents.activate against the mock");
-}
-
-#[tokio::test]
 async fn agents_pause() {
     let Some(client) = client() else {
         return;
@@ -1665,19 +2017,6 @@ async fn agents_update() {
         .update("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
         .await
         .expect("agents.update against the mock");
-}
-
-#[tokio::test]
-async fn agents_deploy() {
-    let Some(client) = client() else {
-        return;
-    };
-    let request: DeployAgentRequest = serde_json::from_str(r#"{}"#).expect("the example decodes");
-    client
-        .agents()
-        .deploy("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
-        .await
-        .expect("agents.deploy against the mock");
 }
 
 #[tokio::test]

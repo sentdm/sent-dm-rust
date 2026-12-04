@@ -150,6 +150,35 @@ impl<'a> Channels<'a> {
             )
             .await
     }
+
+    /// Create a WhatsApp signup link
+    ///
+    /// Creates a link to a page at Sent where whoever holds a business's Meta account connects its WhatsApp Business Account, without an account at Sent and without seeing your API key: they sign in to Meta there (Embedded Signup). Send `x-profile-id`, or call with a sender profile's own API key, and the account is connected to that profile. Call unscoped with your organization's key and it is connected to your organization itself.
+    ///
+    /// Call this from your backend, then send the business to `url`: redirect the browser to it, or open it with `window.open` from a click. It cannot be framed.
+    ///
+    /// When the business is done the page sends the browser to `return_url` with `status` (`connected` or `cancelled`) and your `state` added to the query. Opened as a popup, it first posts `{ type: "sent.whatsapp_connect", status, state, profile_id }` to `window.opener` at the origin of `return_url` (`profile_id` is null for your organization's own account), then goes to `return_url` itself, which can close the popup. Treat both as a hint, since a browser can lose or alter them: the account is connected once `GET /v3/channels`, scoped the same way, shows it under `whatsapp`.
+    ///
+    /// The link works until it expires after `ttl` seconds; nothing about it is stored. Each use connects the account picked, replacing one the profile or organization already has, so using it twice is harmless. Refused for an account that came through, or anchors, a Meta Multi-Partner Solution.
+    ///
+    /// The response is never stored for `Idempotency-Key`, because the link is a secret until it expires: a retry with the same key creates a new link.
+    ///
+    /// `POST /v3/channels/whatsapp/embedded-signup`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn create_whatsapp_embedded_signup(
+        &self,
+        request: &CreateWhatsappEmbeddedSignupRequest,
+    ) -> Result<WhatsappEmbeddedSignupResponse> {
+        self.client
+            .send(
+                Method::POST,
+                "/v3/channels/whatsapp/embedded-signup",
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
 }
 
 /// The `channels.markets` resource: `client.channels().markets()`.
@@ -193,6 +222,8 @@ impl<'a> Markets<'a> {
     ///
     /// A market that registers with nobody has neither, so **both keys are absent** rather than null: absent says this market does not ask, where null would say it asks and you supplied nothing. It reports `documents` instead.
     ///
+    /// In any market, your answers to the fields its requirements list (`GET /v3/channels/{channel}/{country}/compliance`) sit directly under `compliance`, each by the field's key, beside the members above.
+    ///
     /// `GET /v3/compliance/requirements` says what a market demands of any new customer; this says what you gave it.
     ///
     /// ## Writing it back
@@ -233,14 +264,15 @@ impl<'a> Markets<'a> {
             .await
     }
 
-    /// Amend one SMS market — its brand and documents
+    /// Amend one SMS market — its brand, its answers and its documents
     ///
-    /// Supplies the market's identity and documents, and answers with the market as stored — the same shape `GET` on this path returns.
+    /// Supplies the market's identity or its answers, and its documents, and answers with the market as stored — the same shape `GET` on this path returns.
     ///
     /// | To change | Send |
     /// | --- | --- |
     /// | a `brand` value (US `TEN_DLC`) | `compliance.brand`, as below |
     /// | a registration sent back for correction | `compliance.brand` — the identity is accepted even once filed, and the registration goes back for review |
+    /// | an answer, in any market | `compliance.<key>`, a key `GET /v3/channels/{channel}/{country}/compliance` lists |
     /// | a document, in any market | a multipart file named after the document's key |
     /// | a campaign | `PATCH /v3/channels/sms/US/TEN_DLC/campaigns/{id}` — `compliance.campaign` here is `400` |
     /// | the numbers | `POST /v3/channels/{channel}/{country}/{type}/numbers` — `numbers` here is `400` |
@@ -264,7 +296,15 @@ impl<'a> Markets<'a> {
     ///
     /// ## Every other market
     ///
-    /// Markets that register with no regime have no brand, so `compliance` is `400` there. Their compliance is documents, sent here as multipart.
+    /// Markets that register with no regime have no brand or campaign: `compliance.brand` and `compliance.campaign` are `400` there. Their compliance is the answers their requirements list, each directly under `compliance` by its key, and their documents.
+    ///
+    /// ```json
+    /// { "compliance": { "website": "https://example.com" } }
+    /// ```
+    ///
+    /// The same partial rules apply: an omitted answer is left as saved and `null` clears one, and a group is amended member by member the same way (a list is replaced whole). The answers are checked whole, so clearing a required one is `400`. They can change while the request is a draft or has been sent back for changes; while it waits for review or once it is live, `409`. Saving does not send a request that was sent back for changes for review again.
+    ///
+    /// US `TEN_DLC` takes the answers to its own fields the same way, directly under `compliance` beside `brand`.
     ///
     /// ## Documents
     ///
@@ -273,6 +313,8 @@ impl<'a> Markets<'a> {
     /// ## What it will refuse
     ///
     /// **A filed identity is `409`.** Once the registration has gone to The Campaign Registry they hold a copy, and a local change would diverge from it silently. The exception is a registration sent back for correction: the identity is accepted, and the registration goes back for review. Refiling it with The Campaign Registry stays with Sent.
+    ///
+    /// **Answers or documents for a request in review or live are `409`**: they change only while the request is a draft or sent back for changes.
     ///
     /// Nothing is submitted to a regime here. Send `x-profile-id` with an organization key to write one of your profiles' markets.
     ///
@@ -686,6 +728,8 @@ impl<'a> Voice<'a> {
     /// Turn phone calls on for a number
     ///
     /// Adds voice to one of the numbers you hold, or gives you a new one. Send `number` for a number that is already yours (see `GET /v3/channels`); leave it out to be given a new US number, optionally in a particular `area_code`. Sending both is refused. Nothing registers, so the number can carry calls as soon as this returns.
+    ///
+    /// A number given to you this way carries calls only: it is not on an SMS campaign and cannot send messages. To call and text from the same US number, get it on one of your campaigns with `POST /v3/channels/sms/US/TEN_DLC/numbers` (`campaign_id`) first and, once it has a `sender_value` in `GET /v3/channels/sms/US/TEN_DLC/numbers`, send it here as `number`. Turning calls on for a number you already hold leaves its SMS as it was.
     ///
     /// What happens on a call is decided by your `callback_url`: when a call arrives on the number, or a caller presses a key on a menu, Sent POSTs a signed question there and follows the answer. The response carries the `callback_secret` the questions are signed with, the one time it is shown without rotating; verify a question the way you verify a webhook. `POST /v3/channels/voice/{number}/test` sends a test question and reports the verdict.
     ///
