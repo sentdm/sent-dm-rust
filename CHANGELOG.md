@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/sentdm/sent-dm-rust/compare/v0.5.0...v0.6.0) (2026-12-11)
+
+
+### Features
+
+* **api:** Keep the Retired Webhook v1 Names in the SDKs ([33d1325](https://github.com/sentdm/sent-dm-rust/commit/33d13252ac94a130a8d8bae8a81d90d64fe873f1))
+
 ## [0.5.0](https://github.com/sentdm/sent-dm-rust/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
