@@ -27,7 +27,7 @@ pub struct Webhooks<'a> {
 impl<'a> Webhooks<'a> {
     /// Create a webhook
     ///
-    /// Creates a new webhook endpoint for the authenticated customer. A webhook is version 2 unless the request sets webhook_version to 1: Svix delivers it, signed with the webhook-id, webhook-timestamp and webhook-signature headers, and retries it on its own schedule, so retry_count and timeout_seconds apply to version 1 only. sender_profile applies to version 1 only and is ignored on version 2; is_inheritable applies to version 2 only. A version 1 webhook's response returns its sender_profile selection, with an empty event_types when it is not cloned onto sender profiles; a version 2 webhook's response leaves sender_profile out.
+    /// Creates a new webhook endpoint for the authenticated customer. Svix delivers it, signed with the webhook-id, webhook-timestamp and webhook-signature headers, and retries it on its own schedule. sender_profile, retry_count and timeout_seconds are accepted and ignored; an organization's webhook reaches its sender profiles through is_inheritable.
     ///
     /// `POST /v3/webhooks`
     /// # Errors
@@ -40,7 +40,7 @@ impl<'a> Webhooks<'a> {
 
     /// Get webhooks list
     ///
-    /// Retrieves a paginated list of webhooks for the authenticated customer. Each version 1 webhook includes its sender_profile selection.
+    /// Retrieves a paginated list of webhooks for the authenticated customer.
     ///
     /// `GET /v3/webhooks`
     /// # Errors
@@ -94,7 +94,7 @@ impl<'a> Webhooks<'a> {
 
     /// Get a webhook
     ///
-    /// Retrieves a single webhook by ID for the authenticated customer. A version 1 webhook includes its sender_profile selection.
+    /// Retrieves a single webhook by ID for the authenticated customer.
     ///
     /// `GET /v3/webhooks/{id}`
     /// # Errors
@@ -112,7 +112,7 @@ impl<'a> Webhooks<'a> {
 
     /// Update a webhook
     ///
-    /// Updates an existing webhook for the authenticated customer. Its version does not change. sender_profile applies to a version 1 webhook and is_inheritable to a version 2 one; retry_count and timeout_seconds apply to version 1 only. A version 1 webhook's response returns its sender_profile selection as saved; a version 2 webhook's response leaves sender_profile out.
+    /// Updates an existing webhook for the authenticated customer. sender_profile, retry_count and timeout_seconds are accepted and ignored: a webhook reaches sender profiles through is_inheritable, and Svix retries it on its own schedule.
     ///
     /// `PUT /v3/webhooks/{id}`
     /// # Errors
@@ -134,7 +134,7 @@ impl<'a> Webhooks<'a> {
 
     /// Get webhook events
     ///
-    /// Retrieves a paginated list of delivery events for the specified webhook, newest first. If the webhook is cloned onto your sender profiles (version 1) or inheritable by them (version 2, is_inheritable), the list includes their events; read payload.account_id to tell whose event it is. A sender profile may read its organization's inheritable webhook too, and gets the events about itself.
+    /// Retrieves a paginated list of delivery events for the specified webhook, newest first. If the webhook is inheritable by your sender profiles (is_inheritable), the list includes their events; read payload.account_id to tell whose event it is. A sender profile may read its organization's inheritable webhook too, and gets the events about itself.
     ///
     /// `GET /v3/webhooks/{id}/events`
     /// # Errors
@@ -201,7 +201,7 @@ impl<'a> Webhooks<'a> {
 
     /// Rotate webhook signing secret
     ///
-    /// Generates a new signing secret for the specified webhook. A version 1 webhook's old secret stops verifying at once. A version 2 webhook's deliveries are signed with the new secret at once, and with the old one as well for the next 24 hours, so a receiver can switch over without rejecting any; after that the old secret no longer verifies.
+    /// Generates a new signing secret for the specified webhook. Deliveries are signed with the new secret at once, and with the old one as well for the next 24 hours, so a receiver can switch over without rejecting any; after that the old secret no longer verifies.
     ///
     /// `POST /v3/webhooks/{id}/rotate-secret`
     /// # Errors

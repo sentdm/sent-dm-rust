@@ -2838,23 +2838,15 @@ pub struct CreateWebhookV3Request {
     pub event_types: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_filters: Option<HashMap<String, Vec<String>>>,
-    /// Clones this webhook onto every existing and future sender profile, with the same URL and signing
-    /// secret, receiving these events. Only an organization's webhook can set it, and only a version 1 one
-    /// (webhook_version: 1): a version 2 webhook ignores it and reaches sender profiles through
-    /// is_inheritable. A version 1 webhook's responses return the selection.
+    /// Accepted and ignored: a webhook reaches sender profiles through is_inheritable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_profile: Option<WebhookSenderProfileConfig>,
-    /// Delivery retries. Applies to version 1 only: Svix retries a version 2 webhook on its own schedule.
+    /// Accepted and ignored: Svix retries a webhook on its own schedule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_count: Option<i32>,
-    /// Delivery timeout. Applies to version 1 only.
+    /// Accepted and ignored: the delivery timeout is Svix's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<i32>,
-    /// Who delivers the webhook: 2, the default, is delivered by Svix and signed with the
-    /// webhook-id, webhook-timestamp and webhook-signature headers; 1 is the older
-    /// delivery, signed with the X-Webhook-* headers, which will be retired.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub webhook_version: Option<i64>,
     /// Also delivers every sender profile's events to this webhook, at the same URL and with the same signing
     /// secret, and lets each profile see the webhook and read the events about itself. Off by default: the
     /// organization's own events only. Only an organization's version 2 webhook can set it.
@@ -6265,10 +6257,8 @@ pub struct UpdateWebhookV3Request {
     pub event_types: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_filters: Option<HashMap<String, Vec<String>>>,
-    /// The sender profile clones of a version 1 webhook. Omit or pass null to keep them; pass an empty
-    /// event_types list to delete them. Other changes to this webhook are copied onto its clones. At least one
-    /// event must remain across both selections after the update. An empty result returns a V3 validation error.
-    /// The response returns the selection as saved. A version 2 webhook ignores it: set is_inheritable instead.
+    /// Accepted and ignored. A version 1 webhook keeps the sender profile selection and the copies it already
+    /// has, and other changes to it are still copied onto them. To reach sender profiles, set is_inheritable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_profile: Option<WebhookSenderProfileConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7017,22 +7007,9 @@ pub struct WebhookEventsList {
     pub pagination: Option<PaginationMeta>,
 }
 
-/// Request-only: the events an organization webhook's sender profile clones receive, one clone per existing
-/// and future profile. A version 1 webhook's responses report it as WebhookSenderProfileV3Response.
+/// Request-only, accepted and ignored: the selection sender profile copies of a webhook once received.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct WebhookSenderProfileConfig {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_types: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_filters: Option<HashMap<String, Vec<String>>>,
-}
-
-/// The events a version 1 webhook's sender profile clones receive, as a response reports them.
-///
-/// Its own type, field for field the same as the request's sender_profile. A response is not
-/// a request, whatever it carries.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct WebhookSenderProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_types: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7060,35 +7037,27 @@ pub struct WebhookResponse {
     pub event_types: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_filters: Option<HashMap<String, Vec<String>>>,
-    /// The events this webhook's sender profile clones receive, as set with sender_profile on create or
-    /// update. Version 1 only: present on every version 1 webhook, with an empty event_types when the webhook
-    /// is not cloned onto sender profiles, and absent on a version 2 webhook, which reaches sender profiles through
-    /// is_inheritable.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender_profile: Option<WebhookSenderProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_count: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<i32>,
     /// Whether the webhook also receives its organization's sender profiles' events, and each profile sees it and
-    /// reads the events about itself. Always false on a version 1 webhook.
+    /// reads the events about itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_inheritable: Option<bool>,
     /// The Sent agent whose events alone this webhook receives; absent on a webhook of the whole account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    /// Who delivers the webhook: 1 the older delivery, which will be retired, or 2 Svix. A webhook is
-    /// created as version 2 unless the request asks for 1.
+    /// Always 2: Svix delivers the webhook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_version: Option<i64>,
-    /// When the webhook was last attempted. Version 1 only: always null on a version 2 webhook.
+    /// Always null: a webhook's deliveries are in its events (GET /v3/webhooks/{id}/events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivery_attempt_at: Option<String>,
-    /// When the webhook last received an event. Version 1 only: always null on a version 2 webhook.
+    /// Always null: a webhook's deliveries are in its events (GET /v3/webhooks/{id}/events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_successful_delivery_at: Option<String>,
-    /// Failed attempts since the last success. Version 1 only: always 0 on a version 2 webhook, whose deliveries
-    /// are in its events (GET /v3/webhooks/{id}/events).
+    /// Always 0: a webhook's deliveries are in its events (GET /v3/webhooks/{id}/events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub consecutive_failures: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
