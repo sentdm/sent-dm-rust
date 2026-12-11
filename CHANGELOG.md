@@ -5,7 +5,7 @@
 
 ### Features
 
-* **api:** Keep the Retired Webhook v1 Names in the SDKs ([33d1325](https://github.com/sentdm/sent-dm-rust/commit/33d13252ac94a130a8d8bae8a81d90d64fe873f1))
+* **webhooks:** version 1 webhooks are retired. `webhook_version` on the create body, `sender_profile` on the webhook response and the `WebhookSenderProfile` type are removed. ([33d1325](https://github.com/sentdm/sent-dm-rust/commit/33d13252ac94a130a8d8bae8a81d90d64fe873f1))
 
 ## [0.5.0](https://github.com/sentdm/sent-dm-rust/compare/v0.4.0...v0.5.0) (2026-12-04)
 
