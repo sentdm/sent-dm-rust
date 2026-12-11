@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/sentdm/sent-dm-rust/compare/v0.6.0...v0.6.1) (2026-12-11)
+
+
+### Documentation
+
+* **changelog:** note the webhook v1 retirement in 0.6.0 ([78ebbd3](https://github.com/sentdm/sent-dm-rust/commit/78ebbd31f15c05a4d382bbe909168620927c17bb))
+* **changelog:** note the webhook v1 retirement in 0.6.0 ([a585810](https://github.com/sentdm/sent-dm-rust/commit/a585810611a3fed71d80b968a5ce04d6b1912a1e))
+
 ## [0.6.0](https://github.com/sentdm/sent-dm-rust/compare/v0.5.0...v0.6.0) (2026-12-11)
 
 
