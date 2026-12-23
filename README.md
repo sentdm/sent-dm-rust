@@ -49,8 +49,9 @@ Every resource is a method on the client, named as in the other Sent SDKs: `clie
 | `Client::builder(key)`              | A base URL, a profile id for `x-profile-id`, a timeout, a retry count                           |
 
 A refused request is `Error::Api` with Sent's code, message, field details and request id; a request that never
-got an answer is `Error::Transport`. Every non-GET request carries an `Idempotency-Key`, kept across the retries
-the client makes on 429 and 5xx, so Sent performs it once.
+got an answer is `Error::Transport`. Each non-GET call generates an `Idempotency-Key` and reuses it on
+automatic retries. A new call generates a new key. Only POST, PUT and PATCH can replay a stored success.
+Check uncertain outcomes before repeating a call: a write can succeed without a stored response.
 
 ## Develop
 

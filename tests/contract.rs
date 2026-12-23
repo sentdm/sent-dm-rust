@@ -1611,14 +1611,11 @@ async fn agents_list_provider_models() {
     let Some(client) = client() else {
         return;
     };
-    let params = sent::resources::agents::AgentsListProviderModelsParams {
-        ..Default::default()
-    };
     client
         .agents()
-        .list_provider_models("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &params)
+        .provider_models("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example")
         .await
-        .expect("agents.list_provider_models against the mock");
+        .expect("agents.provider_models against the mock");
 }
 
 #[tokio::test]
@@ -1626,14 +1623,11 @@ async fn agents_list_provider_voices() {
     let Some(client) = client() else {
         return;
     };
-    let params = sent::resources::agents::AgentsListProviderVoicesParams {
-        ..Default::default()
-    };
     client
         .agents()
-        .list_provider_voices("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &params)
+        .provider_voices("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example")
         .await
-        .expect("agents.list_provider_voices against the mock");
+        .expect("agents.provider_voices against the mock");
 }
 
 #[tokio::test]

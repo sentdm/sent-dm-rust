@@ -102,8 +102,9 @@ impl ClientBuilder {
         self
     }
 
-    /// How many times a request is sent again after a 429, a 5xx or a transport error; 2 by default, 0 for none.
-    /// A request that is sent again carries the same `Idempotency-Key`, so Sent performs it once.
+    /// Retries after connection errors, timeouts or HTTP 429, 500, 502, 503 and 504; 2 by default, 0 for none.
+    /// Automatic retries reuse the call's `Idempotency-Key`. POST, PUT and PATCH can replay a stored success.
+    /// A write can succeed without a stored response.
     #[must_use]
     pub fn max_retries(mut self, max_retries: u32) -> Self {
         self.max_retries = max_retries;
@@ -138,7 +139,8 @@ impl ClientBuilder {
 }
 
 impl Client {
-    /// A client for Sent with an API key: `sk_live_...` for production, `sk_test_...` for the sandbox.
+    /// A client for Sent with an API key. To simulate a supported mutation, set
+    /// `sandbox: Some(true)` on that request's body.
     ///
     /// # Errors
     /// `Error::Config` when the key is empty.

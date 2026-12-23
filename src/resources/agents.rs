@@ -427,6 +427,18 @@ impl<'a> Agents<'a> {
             .await
     }
 
+    /// Same as [`Self::provider_models`]. The last argument is ignored.
+    /// # Errors
+    /// Returns the same errors as [`Self::provider_models`].
+    pub async fn list_provider_models(
+        &self,
+        id: &str,
+        provider: &str,
+        _params: &AgentsListProviderModelsParams,
+    ) -> Result<Value> {
+        self.provider_models(id, provider).await
+    }
+
     /// List the models an agent's key can use
     ///
     /// The provider's models the agent's own key can use, for its orchestrator or its voice.
@@ -434,12 +446,7 @@ impl<'a> Agents<'a> {
     /// `GET /v3/agents/{id}/provider-keys/{provider}/models`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn list_provider_models(
-        &self,
-        id: &str,
-        provider: &str,
-        params: &AgentsListProviderModelsParams,
-    ) -> Result<Value> {
+    pub async fn provider_models(&self, id: &str, provider: &str) -> Result<Value> {
         self.client
             .send(
                 Method::GET,
@@ -448,10 +455,22 @@ impl<'a> Agents<'a> {
                     crate::client::encode(id),
                     crate::client::encode(provider)
                 ),
-                params,
+                &NoQuery {},
                 None::<&()>,
             )
             .await
+    }
+
+    /// Same as [`Self::provider_voices`]. The last argument is ignored.
+    /// # Errors
+    /// Returns the same errors as [`Self::provider_voices`].
+    pub async fn list_provider_voices(
+        &self,
+        id: &str,
+        provider: &str,
+        _params: &AgentsListProviderVoicesParams,
+    ) -> Result<Value> {
+        self.provider_voices(id, provider).await
     }
 
     /// List the voices an agent's key can use
@@ -461,12 +480,7 @@ impl<'a> Agents<'a> {
     /// `GET /v3/agents/{id}/provider-keys/{provider}/voices`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn list_provider_voices(
-        &self,
-        id: &str,
-        provider: &str,
-        params: &AgentsListProviderVoicesParams,
-    ) -> Result<Value> {
+    pub async fn provider_voices(&self, id: &str, provider: &str) -> Result<Value> {
         self.client
             .send(
                 Method::GET,
@@ -475,7 +489,7 @@ impl<'a> Agents<'a> {
                     crate::client::encode(id),
                     crate::client::encode(provider)
                 ),
-                params,
+                &NoQuery {},
                 None::<&()>,
             )
             .await
@@ -1089,19 +1103,19 @@ pub struct AgentsListComposerMessagesParams {
     pub after_seq: Option<i32>,
 }
 
-/// The query parameters of `GET /v3/agents/{id}/provider-keys/{provider}/models`.
+/// Legacy argument. The operation uses the agent's saved key.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentsListProviderModelsParams {
-    /// The key, on PUT. Checked with the provider, sealed, never answered back.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Ignored. Do not supply a credential.
+    #[serde(skip)]
     pub key: Option<String>,
 }
 
-/// The query parameters of `GET /v3/agents/{id}/provider-keys/{provider}/voices`.
+/// Legacy argument. The operation uses the agent's saved key.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentsListProviderVoicesParams {
-    /// The `key` query parameter.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Ignored. Do not supply a credential.
+    #[serde(skip)]
     pub key: Option<String>,
 }
 
