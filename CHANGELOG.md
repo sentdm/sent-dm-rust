@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/sentdm/sent-dm-rust/compare/v0.6.0...v0.7.0) (2026-12-25)
+
+
+### Features
+
+* **api:** messages return scheduled_at and take agent_id, and numbers return sender_id ([4192de6](https://github.com/sentdm/sent-dm-rust/commit/4192de693713132af98b6013d2ddeaa254b714fa))
+
+
+### Bug Fixes
+
+* **sdk:** preserve Rust client compatibility across v3 schema changes ([033a004](https://github.com/sentdm/sent-dm-rust/commit/033a004301f9e9c8a216be5a4214c3610cd49b69))
+
+
+### Documentation
+
+* **changelog:** note the webhook v1 retirement in 0.6.0 ([78ebbd3](https://github.com/sentdm/sent-dm-rust/commit/78ebbd31f15c05a4d382bbe909168620927c17bb))
+* **changelog:** note the webhook v1 retirement in 0.6.0 ([a585810](https://github.com/sentdm/sent-dm-rust/commit/a585810611a3fed71d80b968a5ce04d6b1912a1e))
+
 ## [0.6.0](https://github.com/sentdm/sent-dm-rust/compare/v0.5.0...v0.6.0) (2026-12-11)
 
 
