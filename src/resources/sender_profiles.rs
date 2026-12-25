@@ -79,12 +79,13 @@ impl<'a> SenderProfiles<'a> {
     ///
     /// Send `application/json` for everything except a market that pre-registers a sender with supporting documents. For those, send `multipart/form-data` instead: put this entire document — unchanged — in a single field named `profile`, and attach each file under a field named after the compliance key it satisfies. Individual form fields per property are not read; the payload is always the one `profile` field.
     ///
-    /// A pre-registration market has no `brand` and no `campaign` — those are asked for only where a regime registers one — so its `compliance` carries nothing at all, and the documents are the request:
+    /// A pre-registration market has no `brand` and no `campaign` — those are asked for only where a regime registers one — so its `compliance` carries nothing at all, and the documents are the request. Use synthetic files. The example simulates creation. Only set sandbox to false after approving a live registration.
     ///
     /// ```bash
     /// curl -X POST https://api.sent.dm/v3/sender-profiles \
     ///   -H 'x-api-key: YOUR_SECRET_TOKEN' \
     ///   -F 'profile={
+    ///         "sandbox": true,
     ///         "name": "Example Retail",
     ///         "short_name": "EXAMPLE",
     ///         "channels": {
@@ -195,7 +196,7 @@ impl<'a> SenderProfiles<'a> {
     ///
     /// `compliance.brand.vetting` is the brand's external vetting at The Campaign Registry, read-only: `score` (0-100, the figure US carriers set 10DLC throughput by), `status` (`PENDING`, `UNSCORE`, `ACTIVE`, `FAILED` or `EXPIRED`; carriers read the score of an `ACTIVE` vet only), `vetted_at` and `expires_at`. It is `null` while no vetting record is held for the brand, and `score` is `null` for a vet that has none yet. A profile on your organization's brand reads your organization's vetting.
     ///
-    /// **There is no `campaigns` array.** Brand, campaign, and compliance documents are reported at the profile root in `compliance`. A profile running on your organization's campaign is asked for none of the campaign fields, so `compliance.campaign` carries `{ "inherit": true }` with no campaign data.
+    /// Read the brand, documents and `campaigns` array under the profile's `compliance` object. Inherited campaigns can include a description, message flow and use cases from the organization.
     ///
     /// `api_key` is **never** returned here. It is shown once, by create.
     ///
@@ -221,9 +222,7 @@ impl<'a> SenderProfiles<'a> {
     ///
     /// **Only those.** A profile's identity, its markets and its compliance each have a sub-resource of their own, because each has its own validation and its own external consequences — a brand change may need re-registering, a market change provisions a sender. Folding them in here would give those fields two writers and no way to say which one wins.
     ///
-    /// Omitting a field leaves it alone; sending `null` clears it. Those are different requests, so `{}` changes nothing and is refused rather than silently accepted — a caller who misspelt every field would otherwise get a `200` and an unchanged profile.
-    ///
-    /// `name` and `short_name` cannot be cleared: `short_name` is the SMS sender id, so a supplied value must be 3–11 characters of letters, numbers and spaces with at least one letter.
+    /// Supply at least one change. Omitted fields keep their values. Only `description` can be cleared with `null`. A supplied `name` must be nonblank and at most 200 characters. `notifications` cannot be cleared. `short_name` is the SMS sender ID, so a supplied value must be 3–11 characters of letters, numbers and spaces with at least one letter.
     ///
     /// Returns the profile as `GET /v3/sender-profiles/{id}` would, so the result of the change needs no second call to see.
     ///
@@ -247,19 +246,7 @@ impl<'a> SenderProfiles<'a> {
 
     /// Delete a sender profile
     ///
-    /// Deletes one of your sender profiles and returns `204`.
-    ///
-    /// The delete is **soft**: the profile stops being usable and stops appearing in reads, and its message history is kept, because deleting a profile must not delete the record of what it sent.
-    ///
-    /// ## What it releases
-    ///
-    /// Anything the profile still held goes with it. A **phone number** returns to our inventory and can be given to whoever asks next — it does not stay reserved for you, and getting the same number back afterwards is not something we can promise. A **WhatsApp account of its own** is deregistered from Meta. Its routing rules stop being used, so nothing sends through the profile after this call.
-    ///
-    /// A profile that only inherits from its organization holds nothing of its own and releases nothing.
-    ///
-    /// ## When it is refused
-    ///
-    /// A number the profile holds that your **WhatsApp Business Account still carries** refuses the delete with a `409 CONFLICT_012`, and nothing is deleted: it would return to our shared inventory while Meta still routes WhatsApp to it, and the next customer given it could not register it at all. Only you can take it off the account — deregister **and** delete it in WhatsApp Manager, then try again. A `409 CONFLICT_013` means we could not read the account, so we cannot tell either way.
+    /// Use [`Self::delete_with_options`] for the full DELETE contract.
     ///
     /// `DELETE /v3/sender-profiles/{id}`
     /// # Errors
@@ -271,6 +258,42 @@ impl<'a> SenderProfiles<'a> {
                 &format!("/v3/sender-profiles/{}", crate::client::encode(id)),
                 &NoQuery {},
                 None::<&()>,
+            )
+            .await
+    }
+
+    /// Delete a sender profile
+    ///
+    /// Deletes one of your sender profiles and returns `204`.
+    ///
+    /// The delete is **soft**: the profile stops being usable and stops appearing in reads, and its message history is kept, because deleting a profile must not delete the record of what it sent.
+    ///
+    /// ## What it releases
+    ///
+    /// Resource cleanup is best effort. Released numbers can be reassigned. A number can stay assigned if cleanup fails. WhatsApp deregistration at Meta is attempted only for the last live account using the number and can fail independently.
+    ///
+    /// To simulate deletion, send `sandbox: true` in a JSON body or use `?sandbox=true`. True in either place checks profile ownership and skips deletion and cleanup. A successful simulation returns `204` with `X-Sandbox: true`. Omit both for a live deletion.
+    ///
+    /// A profile that only inherits from its organization holds nothing of its own and releases nothing.
+    ///
+    /// ## When it is refused
+    ///
+    /// A number the profile holds that your **WhatsApp Business Account still carries** refuses the delete with a `409 CONFLICT_012`, and nothing is deleted: it would return to our shared inventory while Meta still routes WhatsApp to it, and the next customer given it could not register it at all. Only you can take it off the account — deregister **and** delete it in WhatsApp Manager, then try again. A `409 CONFLICT_013` means we could not read the account, so we cannot tell either way.
+    ///
+    /// `DELETE /v3/sender-profiles/{id}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn delete_with_options(
+        &self,
+        id: &str,
+        request: &DeleteSenderProfileRequest,
+    ) -> Result<()> {
+        self.client
+            .send_empty(
+                Method::DELETE,
+                &format!("/v3/sender-profiles/{}", crate::client::encode(id)),
+                &NoQuery {},
+                Some(request),
             )
             .await
     }

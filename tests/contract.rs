@@ -26,7 +26,7 @@ async fn webhooks_create() {
     let Some(client) = client() else {
         return;
     };
-    let request: CreateWebhookV3Request = serde_json::from_str(r#"{"sandbox": false, "display_name": "Order Notifications", "endpoint_url": "https://example.com/webhooks/orders", "event_types": ["example"], "event_filters": {"key": ["example"]}, "retry_count": 3, "timeout_seconds": 30, "is_inheritable": false}"#).expect("the example decodes");
+    let request: CreateWebhookV3Request = serde_json::from_str(r#"{"sandbox": false, "display_name": "Order Notifications", "endpoint_url": "https://example.com/webhooks/orders", "event_types": ["agent"], "event_filters": {"key": ["example"]}, "retry_count": 3, "timeout_seconds": 30, "is_inheritable": false}"#).expect("the example decodes");
     client
         .webhooks()
         .create(&request)
@@ -56,11 +56,13 @@ async fn webhooks_delete() {
     let Some(client) = client() else {
         return;
     };
+    let request: DeleteWebhookV3Request =
+        serde_json::from_str(r#"{"sandbox": false}"#).expect("the example decodes");
     client
         .webhooks()
-        .delete("d4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8")
+        .delete_with_options("d4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8", &request)
         .await
-        .expect("webhooks.delete against the mock");
+        .expect("webhooks.delete_with_options against the mock");
 }
 
 #[tokio::test]
@@ -80,7 +82,7 @@ async fn webhooks_update() {
     let Some(client) = client() else {
         return;
     };
-    let request: UpdateWebhookV3Request = serde_json::from_str(r#"{"sandbox": false, "display_name": "Updated Order Notifications", "endpoint_url": "https://example.com/webhooks/orders-v2", "event_types": ["example"], "event_filters": {"key": ["example"]}, "retry_count": 5, "timeout_seconds": 60}"#).expect("the example decodes");
+    let request: UpdateWebhookV3Request = serde_json::from_str(r#"{"sandbox": false, "display_name": "Updated Order Notifications", "endpoint_url": "https://example.com/webhooks/orders-v2", "event_types": ["agent"], "event_filters": {"key": ["example"]}, "retry_count": 5, "timeout_seconds": 60}"#).expect("the example decodes");
     client
         .webhooks()
         .update("d4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8", &request)
@@ -318,7 +320,7 @@ async fn profiles_create() {
     let Some(client) = client() else {
         return;
     };
-    let request: CreateProfileRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Sales Team", "icon": "https://example.com/sales-icon.png", "description": "Sales department sender profile", "short_name": "SALES", "inherit_tcr_brand": false, "inherit_tcr_campaign": false, "billing_model": "profile", "billing_contact": {"name": "example", "email": "dev@example.com"}, "whatsapp_business_account": {"waba_id": "example", "access_token": "example"}, "brand": {"contact": {"name": "example"}, "compliance": {"vertical": "PROFESSIONAL", "brandRelationship": "BASIC_ACCOUNT"}}, "payment_details": {"card_number": "example", "expiry": "example", "cvc": "example", "zip_code": "example"}}"#).expect("the example decodes");
+    let request: CreateProfileRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Sales Team", "icon": "https://example.com/sales-icon.png", "description": "Sales department sender profile", "short_name": "SALES", "inherit_tcr_brand": false, "inherit_tcr_campaign": false, "billing_model": "profile", "billing_contact": {"name": "example", "email": "dev@example.com"}, "whatsapp_business_account": {"waba_id": "example", "access_token": "example"}, "brand": {"contact": {"name": "example"}, "compliance": {"vertical": "PROFESSIONAL", "brandRelationship": "BASIC_ACCOUNT"}}}"#).expect("the example decodes");
     client
         .profiles()
         .create(&request)
@@ -490,10 +492,7 @@ async fn sender_profiles_update() {
     let Some(client) = client() else {
         return;
     };
-    let request: PatchSenderProfileRequest = serde_json::from_str(
-        r#"{"sandbox": false, "name": "Example Retail Renamed", "short_name": "EXMPL"}"#,
-    )
-    .expect("the example decodes");
+    let request: PatchSenderProfileRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Example Retail Renamed", "short_name": "EXMPL", "notifications": "ORGANIZATION"}"#).expect("the example decodes");
     client
         .sender_profiles()
         .update("770e8400-e29b-41d4-a716-446655440002", &request)
@@ -506,11 +505,13 @@ async fn sender_profiles_delete() {
     let Some(client) = client() else {
         return;
     };
+    let request: DeleteSenderProfileRequest =
+        serde_json::from_str(r#"{"sandbox": false}"#).expect("the example decodes");
     client
         .sender_profiles()
-        .delete("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .delete_with_options("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
         .await
-        .expect("sender_profiles.delete against the mock");
+        .expect("sender_profiles.delete_with_options against the mock");
 }
 
 #[tokio::test]
@@ -554,10 +555,7 @@ async fn messages_send() {
     let Some(client) = client() else {
         return;
     };
-    let request: SendMessageV3Request = serde_json::from_str(
-        r#"{"sandbox": false, "to": ["example"], "channel": ["example"], "template": {}}"#,
-    )
-    .expect("the example decodes");
+    let request: SendMessageV3Request = serde_json::from_str(r#"{"sandbox": false, "to": ["+14155551234", "+14155555678"], "channel": ["sent"], "text": "example"}"#).expect("the example decodes");
     client
         .messages()
         .send(&request)
@@ -791,9 +789,7 @@ async fn voice_calls_participants_add() {
     let Some(client) = client() else {
         return;
     };
-    let request: AddCallParticipantRequest =
-        serde_json::from_str(r#"{"sandbox": false, "to": {}, "caller_id": "+12025550123"}"#)
-            .expect("the example decodes");
+    let request: AddCallParticipantRequest = serde_json::from_str(r#"{"sandbox": false, "to": {"kind": "user", "value": "example"}, "caller_id": "+12025550123"}"#).expect("the example decodes");
     client
         .voice()
         .calls()
@@ -895,7 +891,7 @@ async fn voice_agents_create() {
     let Some(client) = client() else {
         return;
     };
-    let request: CreateVoiceAgentRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Receptionist", "session_type": "text", "websocket_url": "wss://agent.example.com/calls", "greeting": "Thanks for calling Example. How can I help?", "tools": ["example"], "transfer_targets": [{}]}"#).expect("the example decodes");
+    let request: CreateVoiceAgentRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Receptionist", "session_type": "text", "websocket_url": "wss://agent.example.com/calls", "greeting": "Thanks for calling Example. How can I help?", "tools": ["hangup", "transfer"], "transfer_targets": [{"kind": "example", "value": "example"}]}"#).expect("the example decodes");
     client
         .voice()
         .agents()
@@ -1009,15 +1005,14 @@ async fn channels_create_sms() {
     let Some(client) = client() else {
         return;
     };
-    let request: AddSmsChannelRequest = serde_json::from_str(
-        r#"{"sandbox": false, "number_type": "TEN_DLC", "area_codes": ["example"]}"#,
-    )
-    .expect("the example decodes");
+    let request: AddSmsChannelRequestByMarket =
+        serde_json::from_str(r#"{"sandbox": false, "area_codes": ["415", "628"]}"#)
+            .expect("the example decodes");
     client
         .channels()
-        .create_sms("example", "US", "LOCAL", &request)
+        .create_sms_by_market("example", "US", "LOCAL", &request)
         .await
-        .expect("channels.create_sms against the mock");
+        .expect("channels.create_sms_by_market against the mock");
 }
 
 #[tokio::test]
@@ -1054,7 +1049,7 @@ async fn channels_markets_retrieve() {
     client
         .channels()
         .markets()
-        .retrieve("sms", "US", "ten_dlc")
+        .retrieve("sms", "US", "TEN_DLC")
         .await
         .expect("channels.markets.retrieve against the mock");
 }
@@ -1069,7 +1064,7 @@ async fn channels_markets_update() {
     client
         .channels()
         .markets()
-        .update("sms", "US", "ten_dlc", &request)
+        .update("sms", "US", "TEN_DLC", &request)
         .await
         .expect("channels.markets.update against the mock");
 }
@@ -1123,10 +1118,7 @@ async fn channels_sms_create() {
     let Some(client) = client() else {
         return;
     };
-    let request: AddSmsChannelRequest = serde_json::from_str(
-        r#"{"sandbox": false, "number_type": "TEN_DLC", "area_codes": ["example"]}"#,
-    )
-    .expect("the example decodes");
+    let request: AddSmsChannelRequest = serde_json::from_str(r#"{"sandbox": false, "area_codes": ["415", "628"], "country": "US", "number_type": "TEN_DLC"}"#).expect("the example decodes");
     client
         .channels()
         .sms()
@@ -1154,7 +1146,7 @@ async fn channels_sms_ten_dlc_add_campaign() {
     let Some(client) = client() else {
         return;
     };
-    let request: AddBrandCampaignRequest = serde_json::from_str(r#"{"sandbox": false, "description": "example xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "message_flow": "example xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "use_cases": [{"use_case": "MARKETING", "sample_messages": [{}]}], "opt_in_message": "example xxxxxxxxxxxx", "opt_out_message": "example xxxxxxxxxxxx", "help_message": "example xxxxxxxxxxxx", "opt_in_keywords": "example", "opt_out_keywords": "example", "help_keywords": "example", "privacy_policy_link": "https://example.com/hook", "terms_and_conditions_link": "https://example.com/hook", "volume": "example"}"#).expect("the example decodes");
+    let request: AddBrandCampaignRequest = serde_json::from_str(r#"{"sandbox": false, "description": "example xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "message_flow": "example xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "use_cases": [{"use_case": "MARKETING", "sample_messages": ["example"]}], "opt_in_message": "example xxxxxxxxxxxx", "opt_out_message": "example xxxxxxxxxxxx", "help_message": "example xxxxxxxxxxxx", "opt_in_keywords": "example", "opt_out_keywords": "example", "help_keywords": "example", "privacy_policy_link": "https://example.com/hook", "terms_and_conditions_link": "https://example.com/hook", "volume": "example"}"#).expect("the example decodes");
     client
         .channels()
         .sms()
@@ -1185,7 +1177,7 @@ async fn channels_rcs_create() {
     let Some(client) = client() else {
         return;
     };
-    let request: AddRcsChannelRequest = serde_json::from_str(r##"{"sandbox": false, "display_name": "Example Retail", "description": "Order and delivery notifications for Example Retail customers.", "agent_use_case": "NOTIFICATIONS", "brand_name": "Example Retail", "privacy_policy_url": "https://example.com/privacy", "terms_and_conditions_url": "https://example.com/terms", "website_url": "https://example.com", "brand_color": "#1a73e8", "logo_url": "https://example.com/assets/logo-224x224.png", "banner_url": "https://example.com/assets/banner-1440x448.png", "brand_phone_number": "+12125550100", "customer_support_phone_number": "+18005550100", "brand_email": "hello@example.com", "customer_support_email": "support@example.com", "contact_name_and_title": "Jane Smith, Head of Marketing", "company_ein": "12-3456789", "entity_type": "PRIVATE_PROFIT", "official_address": {}, "brief_company_description": "Example Retail sells home goods across the US and ships to 48 states.", "opt_in_process_description": "Customers opt in at checkout by checking the SMS/RCS notifications box.", "start_message": "Welcome to Example Retail! Reply HELP for help or STOP to opt out.", "help_message": "For help, visit https://example.com/support or call 1-800-555-0100.", "stop_message": "You have been unsubscribed from Example Retail notifications.", "sample_messages": ["example"]}"##).expect("the example decodes");
+    let request: AddRcsChannelRequest = serde_json::from_str(r##"{"sandbox": false, "display_name": "Example Retail", "description": "Order and delivery notifications for Example Retail customers.", "agent_use_case": "NOTIFICATIONS", "brand_name": "Example Retail", "privacy_policy_url": "https://example.com/privacy", "terms_and_conditions_url": "https://example.com/terms", "website_url": "https://example.com", "brand_color": "#1a73e8", "logo_url": "https://example.com/assets/logo-224x224.png", "banner_url": "https://example.com/assets/banner-1440x448.png", "brand_phone_number": "+12125550100", "customer_support_phone_number": "+18005550100", "brand_email": "hello@example.com", "customer_support_email": "support@example.com", "contact_name_and_title": "Jane Smith, Head of Marketing", "company_ein": "12-3456789", "entity_type": "PRIVATE_PROFIT", "official_address": {}, "brief_company_description": "Example Retail sells home goods across the US and ships to 48 states.", "opt_in_process_description": "Customers opt in at checkout by checking the SMS/RCS notifications box.", "start_message": "Welcome to Example Retail! Reply HELP for help or STOP to opt out.", "help_message": "For help, visit https://example.com/support or call 1-800-555-0100.", "stop_message": "You have been unsubscribed from Example Retail notifications.", "sample_messages": ["Your order #12345 has shipped and will arrive tomorrow."]}"##).expect("the example decodes");
     client
         .channels()
         .rcs()
@@ -1413,12 +1405,14 @@ async fn agents_list_composer_messages() {
     let Some(client) = client() else {
         return;
     };
-    let params = sent::resources::agents::AgentsListComposerMessagesParams { after_seq: Some(1) };
+    let params = sent::resources::agents::AgentsListComposerMessagesWithOptionsParams {
+        ..Default::default()
+    };
     client
         .agents()
-        .list_composer_messages("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
+        .list_composer_messages_with_options("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
         .await
-        .expect("agents.list_composer_messages against the mock");
+        .expect("agents.list_composer_messages_with_options against the mock");
 }
 
 #[tokio::test]
@@ -1427,7 +1421,7 @@ async fn agents_send_composer_message() {
         return;
     };
     let request: AgentComposerMessageRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"message": "example"}"#).expect("the example decodes");
     client
         .agents()
         .send_composer_message("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
@@ -1477,7 +1471,7 @@ async fn agents_create_mcp_server() {
         return;
     };
     let request: AddAgentMcpServerRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"url": "example"}"#).expect("the example decodes");
     client
         .agents()
         .create_mcp_server("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
@@ -1506,7 +1500,8 @@ async fn agents_complete_mcp_sign_in() {
         return;
     };
     let request: CompleteAgentMcpSignInRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"code": "example", "state": "example"}"#)
+            .expect("the example decodes");
     client
         .agents()
         .complete_mcp_sign_in(
@@ -1539,7 +1534,7 @@ async fn agents_grant_mcp_server() {
         return;
     };
     let request: GrantAgentMcpServerRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"tools": ["example"]}"#).expect("the example decodes");
     client
         .agents()
         .grant_mcp_server(
@@ -1583,11 +1578,15 @@ async fn agents_put_provider_key() {
     let Some(client) = client() else {
         return;
     };
-    let request: AgentProviderKeyRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    let request: PutAgentProviderKeyRequest =
+        serde_json::from_str(r#"{"key": "example "}"#).expect("the example decodes");
     client
         .agents()
-        .put_provider_key("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &request)
+        .put_provider_key(
+            "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+            "anthropic",
+            &request,
+        )
         .await
         .expect("agents.put_provider_key against the mock");
 }
@@ -1597,13 +1596,11 @@ async fn agents_delete_provider_key() {
     let Some(client) = client() else {
         return;
     };
-    let request: AgentProviderKeyRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
     client
         .agents()
-        .delete_provider_key("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example", &request)
+        .remove_provider_key("3fa85f64-5717-4562-b3fc-2c963f66afa6", "anthropic")
         .await
-        .expect("agents.delete_provider_key against the mock");
+        .expect("agents.remove_provider_key against the mock");
 }
 
 #[tokio::test]
@@ -1613,7 +1610,7 @@ async fn agents_list_provider_models() {
     };
     client
         .agents()
-        .provider_models("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example")
+        .provider_models("3fa85f64-5717-4562-b3fc-2c963f66afa6", "anthropic")
         .await
         .expect("agents.provider_models against the mock");
 }
@@ -1625,7 +1622,7 @@ async fn agents_list_provider_voices() {
     };
     client
         .agents()
-        .provider_voices("3fa85f64-5717-4562-b3fc-2c963f66afa6", "example")
+        .provider_voices("3fa85f64-5717-4562-b3fc-2c963f66afa6", "anthropic")
         .await
         .expect("agents.provider_voices against the mock");
 }
@@ -1635,14 +1632,14 @@ async fn agents_list_decisions() {
     let Some(client) = client() else {
         return;
     };
-    let params = sent::resources::agents::AgentsListDecisionsParams {
+    let params = sent::resources::agents::AgentsListDecisionsWithOptionsParams {
         ..Default::default()
     };
     client
         .agents()
-        .list_decisions("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
+        .list_decisions_with_options("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
         .await
-        .expect("agents.list_decisions against the mock");
+        .expect("agents.list_decisions_with_options against the mock");
 }
 
 #[tokio::test]
@@ -1666,7 +1663,7 @@ async fn agents_decide_decision() {
         return;
     };
     let request: DecideAgentDecisionRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"status": "confirmed"}"#).expect("the example decodes");
     client
         .agents()
         .decide_decision(
@@ -1730,12 +1727,37 @@ async fn agents_deploy() {
 }
 
 #[tokio::test]
+async fn agents_list_guardrails() {
+    let Some(client) = client() else {
+        return;
+    };
+    client
+        .agents()
+        .list_guardrails("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .await
+        .expect("agents.list_guardrails against the mock");
+}
+
+#[tokio::test]
+async fn agents_update_guardrails() {
+    let Some(client) = client() else {
+        return;
+    };
+    let request: AgentsPatchAgentGuardrailsRequest =
+        serde_json::from_str(r#"{}"#).expect("the example decodes");
+    client
+        .agents()
+        .update_guardrails("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
+        .await
+        .expect("agents.update_guardrails against the mock");
+}
+
+#[tokio::test]
 async fn agents_list_instances() {
     let Some(client) = client() else {
         return;
     };
     let params = sent::resources::agents::AgentsListInstancesParams {
-        limit: Some(1),
         ..Default::default()
     };
     client
@@ -1751,7 +1773,7 @@ async fn agents_start_instances() {
         return;
     };
     let request: StartAgentInstancesRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"instances": [{}]}"#).expect("the example decodes");
     client
         .agents()
         .start_instances("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
@@ -1792,7 +1814,7 @@ async fn agents_update_instance() {
         return;
     };
     let request: UpdateAgentInstanceRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"context": {}}"#).expect("the example decodes");
     client
         .agents()
         .update_instance(
@@ -1825,8 +1847,7 @@ async fn agents_list_instance_events() {
         return;
     };
     let params = sent::resources::agents::AgentsListInstanceEventsParams {
-        cursor: Some(1),
-        limit: Some(1),
+        ..Default::default()
     };
     client
         .agents()
@@ -1857,7 +1878,8 @@ async fn agents_save_template() {
         return;
     };
     let request: SaveAgentTemplateRequest =
-        serde_json::from_str(r#"{}"#).expect("the example decodes");
+        serde_json::from_str(r#"{"agent_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"}"#)
+            .expect("the example decodes");
     client
         .agents()
         .save_template(&request)
@@ -1983,9 +2005,9 @@ async fn agents_delete() {
     };
     client
         .agents()
-        .delete("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .delete_with_details("3fa85f64-5717-4562-b3fc-2c963f66afa6")
         .await
-        .expect("agents.delete against the mock");
+        .expect("agents.delete_with_details against the mock");
 }
 
 #[tokio::test]
@@ -2005,7 +2027,8 @@ async fn agents_update() {
     let Some(client) = client() else {
         return;
     };
-    let request: UpdateAgentRequest = serde_json::from_str(r#"{}"#).expect("the example decodes");
+    let request: UpdateAgentRequest =
+        serde_json::from_str(r#"{"name": "Alex"}"#).expect("the example decodes");
     client
         .agents()
         .update("3fa85f64-5717-4562-b3fc-2c963f66afa6", &request)
@@ -2014,15 +2037,30 @@ async fn agents_update() {
 }
 
 #[tokio::test]
-async fn agents_list_versions() {
+async fn agents_list_models() {
     let Some(client) = client() else {
         return;
     };
     client
         .agents()
-        .list_versions("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+        .list_models()
         .await
-        .expect("agents.list_versions against the mock");
+        .expect("agents.list_models against the mock");
+}
+
+#[tokio::test]
+async fn agents_list_versions() {
+    let Some(client) = client() else {
+        return;
+    };
+    let params = sent::resources::agents::AgentsListVersionsWithOptionsParams {
+        ..Default::default()
+    };
+    client
+        .agents()
+        .list_versions_with_options("3fa85f64-5717-4562-b3fc-2c963f66afa6", &params)
+        .await
+        .expect("agents.list_versions_with_options against the mock");
 }
 
 #[tokio::test]

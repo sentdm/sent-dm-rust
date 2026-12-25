@@ -19,6 +19,20 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+fn is_unset<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+// Sent may answer null for a field that was not set.
+fn null_as_unset<'de, D: serde::Deserializer<'de>, T: Default + Deserialize<'de>>(
+    d: D,
+) -> Result<T, D::Error> {
+    Option::deserialize(d).map(Option::unwrap_or_default)
+}
+
+/// The same shape as `AgentMutationRequest`.
+pub type DeleteAgentRequest = AgentMutationRequest;
+
 /// Account response for GET /v3/me endpoint.
 /// Returns organization (with profiles), user (standalone), or profile (child of an organization)
 /// data depending on the API key type. Always includes messaging channel configuration.
@@ -54,12 +68,10 @@ pub struct Account {
     /// Messaging channel configuration
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<AccountChannels>,
-    /// The SMS sender this account sends from in the United States, in E.164 form. Null when the account has
+    /// Configured US SMS sender: a phone number, short code or alphanumeric sender ID. Null when the account has
     /// no US SMS sender.
     ///
-    /// The same value as channels.sms.phone_number, published under both names on purpose:
-    /// sending_phone_number is what this value is already called on GET /v3/profiles, so the
-    /// same key answers the same question whichever of the two endpoints you ask. Neither name is preferred
+    /// The same value as channels.sms.phone_number. Neither name is preferred
     /// over the other and neither is deprecated.
     ///
     /// The same value, not the same presence: this key is always written, including as null,
@@ -99,41 +111,45 @@ pub struct Account {
 /// The `AddAgentMcpServerRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddAgentMcpServerRequest {
+    /// Required by the API. Set this field to `Some`.
+    /// MCP server URL, 8–2,048 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<String>,
 }
 
-/// The campaign's fields, at the top level. Send an `Idempotency-Key` so a retry does not file a second.
+/// The campaign's fields, at the top level. Reuse an `Idempotency-Key` on identical retries to replay a stored success.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddBrandCampaignRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// What this programme sends. TCR description: what recipients will get and why, in a sentence. The only one of these TCR takes verbatim as a description of the programme, which is why it is asked for rather than derived from the customer's name. Required when `compliance.campaign.inherit != true`.
+    /// What this programme sends. TCR description: what recipients will get and why, in a sentence. The only one of these TCR takes verbatim as a description of the programme, which is why it is asked for rather than derived from the customer's name.
     pub description: String,
-    /// Consent narrative. TCR messageFlow: how recipients opt in, in prose. Under 40 characters is refused, and carriers reject vague descriptions — say where opt-in happens, that the box is unchecked by default, and that consent is not a condition of purchase. Required when `compliance.campaign.inherit != true`.
+    /// Consent narrative. TCR messageFlow: how recipients opt in, in prose. Under 40 characters is refused, and carriers reject vague descriptions — say where opt-in happens, that the box is unchecked by default, and that consent is not a condition of purchase.
     pub message_flow: String,
-    /// Use cases. What the campaign sends, and an example of each. One to five entries; how they register is decided by volume, never declared. Required when `compliance.campaign.inherit != true`.
+    /// Use cases. What the campaign sends, and an example of each. One to five entries; how they register is decided by volume, never declared.
     #[serde(default)]
     pub use_cases: Vec<AddBrandCampaignRequestUseCasesItem>,
-    /// Opt-in confirmation. TCR optinMessage. Should state message frequency and that rates may apply. Its presence is what sets subscriberOptin. Required when `compliance.campaign.inherit != true`.
+    /// Opt-in confirmation. TCR optinMessage. Should state message frequency and that rates may apply. Its presence is what sets subscriberOptin.
     pub opt_in_message: String,
-    /// Opt-out confirmation. TCR optoutMessage. Its presence is what sets subscriberOptout. Required when `compliance.campaign.inherit != true`.
+    /// Opt-out confirmation. TCR optoutMessage. Its presence is what sets subscriberOptout.
     pub opt_out_message: String,
-    /// Help reply. TCR helpMessage. Its presence is what sets subscriberHelp. Required when `compliance.campaign.inherit != true`.
+    /// Help reply. TCR helpMessage. Its presence is what sets subscriberHelp.
     pub help_message: String,
-    /// Opt-in keywords. TCR optinKeywords, comma separated, e.g. START,YES. Required when `compliance.campaign.inherit != true`.
+    /// Opt-in keywords. TCR optinKeywords, comma separated, e.g. START,YES.
     pub opt_in_keywords: String,
-    /// Opt-out keywords. TCR optoutKeywords, comma separated. STOP, END, CANCEL, UNSUBSCRIBE and QUIT are honoured regardless of what is declared. Required when `compliance.campaign.inherit != true`.
+    /// Opt-out keywords. TCR optoutKeywords, comma separated. STOP, END, CANCEL, UNSUBSCRIBE and QUIT are honoured regardless of what is declared.
     pub opt_out_keywords: String,
-    /// Help keywords. TCR helpKeywords, comma separated, e.g. HELP,INFO. Required when `compliance.campaign.inherit != true`.
+    /// Help keywords. TCR helpKeywords, comma separated, e.g. HELP,INFO.
     pub help_keywords: String,
-    /// Privacy policy URL. TCR privacyPolicyLink. Required when `compliance.campaign.inherit != true`.
+    /// Privacy policy URL. TCR privacyPolicyLink.
     pub privacy_policy_link: String,
-    /// Terms and conditions URL. TCR termsAndConditionsLink. Required when `compliance.campaign.inherit != true`.
+    /// Terms and conditions URL. TCR termsAndConditionsLink.
     pub terms_and_conditions_link: String,
-    /// Expected monthly volume. Required whenever the campaign's fields are written. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED. Omitting it registers the campaign at the higher-fee standard tier. Required when `compliance.campaign.inherit != true`, whenever its block is written.
+    /// Expected monthly volume. Required when submitting a campaign. Omit on a partial update to keep the stored value. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED.
     pub volume: String,
     /// Every other key the object carries.
     #[serde(flatten, default)]
@@ -184,8 +200,7 @@ pub enum AddBrandCampaignRequestUseCasesItemUseCase {
 /// The `AddCallParticipantRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddCallParticipantRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Who to add: one of your app users, or a phone number
@@ -201,8 +216,7 @@ pub type AddMarketNumbersRequest = MarketNumbersRequest;
 /// The `AddRcsChannelRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddRcsChannelRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// The name the agent shows in the messaging client.
@@ -228,8 +242,8 @@ pub struct AddRcsChannelRequest {
     /// a login passes this call and fails the review.
     pub logo_url: String,
     pub banner_url: String,
-    /// The brand's own number. Also becomes the agent's canonical sending number for routing, which is why it
-    /// is normalised to E.164 rather than stored as sent.
+    /// Brand number with surrounding whitespace trimmed. The routing phone_number also gets a leading
+    /// plus when missing. Embedded spaces and punctuation are preserved.
     pub brand_phone_number: String,
     pub customer_support_phone_number: String,
     pub brand_email: String,
@@ -272,18 +286,9 @@ pub enum AddRcsChannelRequestAgentUseCase {
 /// The `AddSmsChannelRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddSmsChannelRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// Sender type. Decides the provisioning flow and what compliance is asked for.
-    ///
-    /// [Required] so the published document says so. The validator has always demanded it, but
-    /// requiredness reached the schema by matching a rule to a property name — which works for country,
-    /// whose wire name is its camel-cased C# name, and silently does not for number_type. A client
-    /// generating a request from our OpenAPI therefore sent what the document called sufficient and was
-    /// answered 400.
-    pub number_type: AddSmsChannelRequestNumberType,
     /// The sender's identity where the caller chooses it. Required when number_type is
     /// ALPHANUMERIC; optional for carrier-assigned types, which are procured afterwards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -317,14 +322,76 @@ pub struct AddSmsChannelRequest {
     ///
     /// Only with LOCAL or TEN_DLC, and not together with area_codes. Each area code is
     /// validated against country the same way area_codes is and may appear once, and at most one
-    /// entry may leave area_code out. On a LOCAL market you already hold, this adds the numbers to
-    /// it. US TEN_DLC numbers are assigned when the campaign is approved, not at request time. Not
-    /// available when the profile inherits the organization's campaign.
+    /// entry may leave area_code out. For an existing LOCAL market this call returns 409; add numbers
+    /// at the market's /numbers route. US TEN_DLC numbers are assigned when the campaign is approved. Not
+    /// available when the profile inherits the organization's campaign. The sum of all quantities must not exceed 49.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbers: Option<Vec<SmsNumberRequest>>,
     /// What this market registers with. Its members are declared by the market itself — call `GET /v3/compliance/requirements?country=&type=` for the authoritative set.
     ///
-    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market's compliance is document keys, which come from configuration rather than from code and so cannot be listed in this document.
+    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market can have configured answers keyed by requirement name. Send documents as separate named multipart files. The `documents` member on reads is read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compliance: Option<MarketCompliance>,
+    /// ISO 3166-1 alpha-2 country the sender operates in. Required on `POST /v3/channels/sms`. On `POST /v3/channels/{channel}/{country}/{type}` the market is the path, and the path's country is used over this one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub country: String,
+    /// Sender type. Decides the provisioning flow and what compliance is asked for.
+    ///
+    /// [Required] so the published document says so. The validator has always demanded it, but
+    /// requiredness reached the schema by matching a rule to a property name — which works for country,
+    /// whose wire name is its camel-cased C# name, and silently does not for number_type. A client
+    /// generating a request from our OpenAPI therefore sent what the document called sufficient and was
+    /// answered 400.
+    pub number_type: AddSmsChannelRequestNumberType,
+}
+
+/// The `AddSmsChannelRequestByMarket` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AddSmsChannelRequestByMarket {
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
+    /// The sender's identity where the caller chooses it. Required when number_type is
+    /// ALPHANUMERIC; optional for carrier-assigned types, which are procured afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_value: Option<String>,
+    /// The area codes to put this sender in, in your own order of preference, e.g. ["415", "628"]
+    /// for the US or ["20"] for London. Omit it and a number is claimed anywhere in the country.
+    ///
+    /// Ordered, and the order is the request. The claim tries each code in turn and stops at the
+    /// first that yields a number. Nothing sorts the list and a code listed twice is refused.
+    ///
+    /// One to fifty entries, each the area code as digits: 415, with the trunk prefix as
+    /// 020, or with the country's dialing prefix as +1415 (all are stored as the bare code). A
+    /// dialing prefix from a different country than country is refused. Each code is checked against
+    /// the country's numbering plan: it must start real local or mobile numbers there, so toll-free and
+    /// premium ranges, service codes and another country's codes are refused with a reason.
+    ///
+    /// LOCAL senders in any country, and US TEN_DLC senders. No other sender type
+    /// has a geographic area code, and the list is refused with one rather than accepted and dropped.
+    ///
+    /// Honoured exactly or not at all. Ask for 415 and you get a 415 number or you
+    /// get none, never a neighbouring code you did not name. A miss leaves the market with no sender yet and
+    /// the codes recorded on it, so it is filled when stock appears rather than filled now from somewhere else.
+    /// Many countries outside North America require address or business documents before a local number can
+    /// be bought, which can delay or prevent the fill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area_codes: Option<Vec<String>>,
+    /// The numbers to assign, one entry per area code, e.g.
+    /// [{"area_code": "212", "quantity": 2}, {"area_code": "415"}, {"quantity": 1}]: two numbers in 212,
+    /// one in 415 and one in any area code. quantity defaults to 1, and an entry without
+    /// area_code means any area code. Omit numbers for one number.
+    ///
+    /// Only with LOCAL or TEN_DLC, and not together with area_codes. Each area code is
+    /// validated against country the same way area_codes is and may appear once, and at most one
+    /// entry may leave area_code out. For an existing LOCAL market this call returns 409; add numbers
+    /// at the market's /numbers route. US TEN_DLC numbers are assigned when the campaign is approved. Not
+    /// available when the profile inherits the organization's campaign. The sum of all quantities must not exceed 49.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbers: Option<Vec<SmsNumberRequest>>,
+    /// What this market registers with. Its members are declared by the market itself — call `GET /v3/compliance/requirements?country=&type=` for the authoritative set.
+    ///
+    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market can have configured answers keyed by requirement name. Send documents as separate named multipart files. The `documents` member on reads is read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compliance: Option<MarketCompliance>,
 }
@@ -361,8 +428,7 @@ pub enum AddSmsChannelRequestNumberType {
 /// The `AddVoiceChannelRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddVoiceChannelRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// One of your phone numbers, in E.164 format. Leave the field out entirely to be given a new one
@@ -398,8 +464,7 @@ pub struct AddVoiceChannelRequest {
 /// The `AddWhatsappChannelRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AddWhatsappChannelRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// WhatsApp Business Account id — one of the accounts shared into your organization. Required: the
@@ -435,11 +500,84 @@ pub struct AgentAccountItemResponse {
 /// The same shape as `AgentMutationRequest`.
 pub type AgentActionRequest = AgentMutationRequest;
 
+/// Core behavior settings of an agent: its goal, mode and confirmation policy.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentBasicsRequest {
+    /// The prompt / goal the agent works toward. Send null to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// reactive (answers inbound contacts) or proactive (initiates outreach). Send null to reset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<AgentBasicsRequestMode>,
+    /// Human confirmation policy: auto, confirm, confirm_messages, or confirm_calls.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decisions: Option<AgentBasicsRequestDecisions>,
+}
+
+/// Human confirmation policy: auto, confirm, confirm_messages, or confirm_calls.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentBasicsRequestDecisions {
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "confirm")]
+    Confirm,
+    #[serde(rename = "confirm_messages")]
+    ConfirmMessages,
+    #[serde(rename = "confirm_calls")]
+    ConfirmCalls,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// reactive (answers inbound contacts) or proactive (initiates outreach). Send null to reset.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentBasicsRequestMode {
+    #[default]
+    #[serde(rename = "reactive")]
+    Reactive,
+    #[serde(rename = "proactive")]
+    Proactive,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Channel and sender configuration of an agent. types is derived from bound senders and Voice configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentChannelsRequest {
+    /// Profile-owned sender UUIDs or E.164 phone numbers bound to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_ids: Option<Vec<String>>,
+    /// Whether Sent may provision a country number on demand when reaching a contact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbers_on_demand: Option<bool>,
+    /// Whether the agent may create message templates on demand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub templates_on_demand: Option<bool>,
+    /// Derived from bound senders and Voice configuration; echoing the same or an empty list is accepted, while sending different values returns 422.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+}
+
 /// The `AgentComposerMessageRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AgentComposerMessageRequest {
+    /// Required by the API. Set this field to `Some`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+}
+
+/// A connected customer MCP server and the tools the agent may call on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentConnectedMcpServerRequest {
+    pub server_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// One instance to start: the contact the agent works, by number or by id, and what it is told about the contact.
@@ -451,16 +589,114 @@ pub struct AgentInstanceRequest {
     /// A contact of the agent's profile, as POST /v3/contacts made it. Give this or phone_number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact_id: Option<String>,
-    /// What the agent is told about the contact: a JSON object of your own fields (name, appointment, order), at most 16 KB.
+    /// Contact fields as a JSON object, up to 16 KiB encoded in UTF-8. Sent reserves the call key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<Value>,
+}
+
+/// For until, include ends_at or retain a previously set end date. A running draft PATCH rejects unknown lifetime fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentLifetimeRequest {
+    /// continuous, workload, or until.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<AgentLifetimeRequestType>,
+    /// ISO-8601 timestamp required for until. Switch to continuous or workload to clear an existing end date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at: Option<String>,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
+}
+
+/// continuous, workload, or until.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentLifetimeRequestType {
+    #[default]
+    #[serde(rename = "workload")]
+    Workload,
+    #[serde(rename = "until")]
+    Until,
+    #[serde(rename = "continuous")]
+    Continuous,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Lifetime limits of an agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentLimitsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifetime: Option<AgentLifetimeRequest>,
 }
 
 /// The same shape as `AgentMutationRequest`.
 pub type AgentMcpServerRequest = AgentMutationRequest;
 
+/// Deployable orchestrator and voice models available with key_source: "sent" (P1-4A).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentModelsCatalogResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orchestrator: Option<Vec<DeployableOrchestratorModelResponse>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<Vec<DeployableVoiceModelResponse>>,
+}
+
+/// Model selections for an agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentModelsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orchestrator: Option<AgentOrchestratorModelRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<AgentVoiceModelRequest>,
+}
+
 /// The same shape as `EmptyRequest`.
 pub type AgentMutationRequest = EmptyRequest;
+
+/// Orchestrator model selection for an agent's messaging turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentOrchestratorModelRequest {
+    /// Model provider: anthropic, openai, google, or openrouter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<AgentOrchestratorModelRequestProvider>,
+    /// Deployable model id (see GET /v3/agents/models).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// sent (Sent's managed key) or agent (agent's own BYOK provider key).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_source: Option<AgentOrchestratorModelRequestKeySource>,
+}
+
+/// sent (Sent's managed key) or agent (agent's own BYOK provider key).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentOrchestratorModelRequestKeySource {
+    #[default]
+    #[serde(rename = "sent")]
+    Sent,
+    #[serde(rename = "agent")]
+    Agent,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Model provider: anthropic, openai, google, or openrouter.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentOrchestratorModelRequestProvider {
+    #[default]
+    #[serde(rename = "anthropic")]
+    Anthropic,
+    #[serde(rename = "openai")]
+    Openai,
+    #[serde(rename = "google")]
+    Google,
+    #[serde(rename = "openrouter")]
+    Openrouter,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
 
 /// Whether the calling account can run agents, and what it still needs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -473,35 +709,52 @@ pub struct AgentPrerequisitesResponse {
     pub account_items: Option<Vec<AgentAccountItemResponse>>,
 }
 
-/// The same shape as `AgentMutationRequest`.
-pub type AgentProviderKeyRequest = AgentMutationRequest;
+/// The same shape as `PutAgentProviderKeyRequest`.
+pub type AgentProviderKeyRequest = PutAgentProviderKeyRequest;
 
 /// The `AgentSectionsRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AgentSectionsRequest {
-    /// goal (the prompt the agent runs on), mode (reactive or proactive) and decisions (auto, confirm, confirm_messages or confirm_calls).
+    /// goal, mode (reactive or proactive) and decisions (auto, confirm, confirm_messages or confirm_calls).
+    /// JSON in the shape of [`AgentBasicsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basics: Option<Value>,
-    /// sender_ids (the context's own senders), numbers_on_demand and templates_on_demand. types is named from the senders and not taken.
+    /// sender_ids (UUIDs or E.164 numbers), numbers_on_demand and templates_on_demand. types is derived from bound senders and Voice configuration; echoing the same or an empty list is accepted, while sending different values returns 422.
+    /// JSON in the shape of [`AgentChannelsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<Value>,
-    /// orchestrator (provider, model, key_source) and voice (provider,
-    /// model, voice, language, key_source, call). An agent takes calls only with a voice model
-    /// that hears and speaks them. key_source: agent runs on the agent's own key (/provider-keys).
+    /// orchestrator and voice model selections (discoverable via GET /v3/agents/models).
+    /// JSON in the shape of [`AgentModelsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Value>,
-    /// The agent's MCP servers (/mcp-servers) and the tools it may call on each: [{ "server_id", "tools" }].
+    /// The agent's MCP servers (/mcp-servers) and the tools it may call on each.
+    /// A JSON array of [`AgentConnectedMcpServerRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connected_mcp_servers: Option<Value>,
     /// The skills it follows, each whole: id, name, description, markdown.
+    /// A JSON array of [`AgentSkillRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<Value>,
-    /// lifetime (type, ends_at).
+    /// lifetime (type: continuous, workload, or until; ends_at).
+    /// JSON in the shape of [`AgentLimitsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<Value>,
     /// What the next version is called, at most 80 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+}
+
+/// A reusable skill document attached to an agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentSkillRequest {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub markdown: String,
+    /// Every other key the object carries.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, Value>,
 }
 
 /// One version of an agent: what a deploy, or a change to its spec, made.
@@ -529,8 +782,134 @@ pub struct AgentVersionsResponse {
     /// The newest version; 0 for an agent with none yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_version: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        alias = "versions",
+        rename = "items",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub versions: Option<Vec<AgentVersionResponse>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+/// Per-call behavior settings for a voice-enabled agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentVoiceCallSettingsRequest {
+    /// Opening line spoken on answered inbound calls (never spoken on agent-placed calls). Send null to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeting: Option<String>,
+    /// Call control tools: hangup, transfer, hold, send_dtmf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<AgentVoiceCallSettingsRequestToolsItem>>,
+    /// Parties the agent may transfer calls to when transfer is enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_targets: Option<Vec<AgentVoicePartyRequest>>,
+    /// Fallback party if the agent cannot answer a call. Send null to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<AgentVoicePartyRequest>,
+    /// Maximum call duration in seconds (60 to 14400).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_call_seconds: Option<i32>,
+}
+
+/// The values of `AgentVoiceCallSettingsRequestToolsItem`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentVoiceCallSettingsRequestToolsItem {
+    #[default]
+    #[serde(rename = "hangup")]
+    Hangup,
+    #[serde(rename = "transfer")]
+    Transfer,
+    #[serde(rename = "hold")]
+    Hold,
+    #[serde(rename = "send_dtmf")]
+    SendDtmf,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Voice model and call settings for an agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentVoiceModelRequest {
+    /// Voice model provider: openai, google, or phonic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<AgentVoiceModelRequestProvider>,
+    /// Deployable speaking voice model id (see GET /v3/agents/models).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Voice name or id supported by the chosen voice model. Send null to reset to provider default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
+    /// BCP-47 language tag (e.g. en-US) or auto to adapt to the caller. Send null to reset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// sent (Sent's managed key) or agent (BYOK; Phonic is Sent-key only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_source: Option<AgentVoiceModelRequestKeySource>,
+    /// Call greeting, transfer targets, fallback and duration settings. Send null to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<AgentVoiceCallSettingsRequest>,
+}
+
+/// sent (Sent's managed key) or agent (BYOK; Phonic is Sent-key only).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentVoiceModelRequestKeySource {
+    #[default]
+    #[serde(rename = "sent")]
+    Sent,
+    #[serde(rename = "agent")]
+    Agent,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Voice model provider: openai, google, or phonic.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentVoiceModelRequestProvider {
+    #[default]
+    #[serde(rename = "openai")]
+    Openai,
+    #[serde(rename = "google")]
+    Google,
+    #[serde(rename = "phonic")]
+    Phonic,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Supply kind and value for a complete party, including replacements on draft PATCH. On creation from a saved template, fallback overrides inherit omitted fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentVoicePartyRequest {
+    /// Party kind: user, number, conference or agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<AgentVoicePartyRequestKind>,
+    /// E.164 phone number or target agent id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// Optional label shown to the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Party kind: user, number, conference or agent.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentVoicePartyRequestKind {
+    #[default]
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "conference")]
+    Conference,
+    #[serde(rename = "agent")]
+    Agent,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// Body of an agent.* webhook (Sent Agents). The event is the agent service's own record,
@@ -573,7 +952,7 @@ pub struct AgentEventPayload {
     pub actor: Option<String>,
     /// When the agent service recorded it, UTC, to the millisecond.
     pub occurred_at: String,
-    /// The event's own fields (outcome, reason, ...), exactly as the agent service recorded them.
+    /// Event fields. For a pending plan decision with an ID, Sent can add the decision's reasoning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
 }
@@ -615,7 +994,7 @@ pub struct AgentsAgentComposerMessage {
 
 /// A question for the caller, answered in words. Kind says how to ask it: text, choice (one of
 /// Options), or something the caller carries out and then reports (sent_number, contacts,
-/// connection, deploy). Note is what the Composer set or found in the turn, to read above the
+/// connection, deploy, or account for identity or billing setup). Note is what the Composer set or found in the turn, to read above the
 /// question: a turn that ends with a question has no other words.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AgentsAgentComposerQuestion {
@@ -671,6 +1050,59 @@ pub struct AgentsAgentDraftView {
     pub updated_at: Option<String>,
 }
 
+/// The `AgentsAgentGuardrailsRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentGuardrailsRequest {}
+
+/// Nested spend windows on AgentGuardrailsView.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentGuardrailsSpendView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month: Option<AgentsAgentSpendBucket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<AgentsAgentSpendBucket>,
+}
+
+/// Guardrails config + 3-layer spend snapshot returned by dashboard and public guardrails endpoints.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentGuardrailsView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overall_spend_cap_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overall_spend_cap_period: Option<AgentsAgentGuardrailsViewOverallSpendCapPeriod>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_spend_cap_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_resume_spend: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_included: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degraded: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_start_utc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spend: Option<AgentsAgentGuardrailsSpendView>,
+}
+
+/// The values of `AgentsAgentGuardrailsViewOverallSpendCapPeriod`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum AgentsAgentGuardrailsViewOverallSpendCapPeriod {
+    #[default]
+    #[serde(rename = "monthly")]
+    Monthly,
+    #[serde(rename = "total")]
+    Total,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
 /// A listed agent's channels and the senders that give them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AgentsAgentListChannels {
@@ -722,6 +1154,8 @@ pub struct AgentsAgentOpenItem {
     pub field: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 /// Where an agent came from: scratch, catalog_template or saved_template, with the template's id.
@@ -746,6 +1180,19 @@ pub struct AgentsAgentReadinessView {
     pub warnings: Option<Vec<AgentsAgentOpenItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_items: Option<Vec<AgentsAccountItem>>,
+}
+
+/// Gross 3-layer spend for one window (UTC month, all-time total, or single contact).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentSpendBucket {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrier_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_usd: Option<f64>,
 }
 
 /// An instance and the contact it works, with the contact's number.
@@ -803,7 +1250,7 @@ pub struct AgentsAgentTemplateResponse {
     /// The agent it was saved from, which may since have changed or gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_agent_id: Option<String>,
-    /// The definition a new agent starts from, without the name, Sent Numbers and MCP servers of the agent it was saved from. Only on a read of one template.
+    /// Starting definition without the original agent's name, Sent Numbers and MCP servers. Returned on creation and individual reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -844,6 +1291,9 @@ pub struct AgentsAgentView {
     /// draft, live, paused, stopped or archived.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    /// Why the agent was paused automatically (e.g. spend_cap), or null otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<AgentsAgentOriginView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -879,13 +1329,74 @@ pub struct AgentsAgentView {
     pub template: Option<AgentsAgentTemplateResponse>,
 }
 
-/// Billing contact information for a profile.
-/// Required when billing_model is "profile" or "profile_and_organization".
+/// The `AgentsAgentViewConnectedMcpServersItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentViewConnectedMcpServersItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+}
+
+/// The `AgentsAgentViewSkillsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsAgentViewSkillsItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// A change to one of the agent's spending limits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(untagged)]
+pub enum SpendCapUpdate {
+    /// Leave the existing cap in place by omitting the field.
+    #[default]
+    #[serde(skip)]
+    Unchanged,
+    /// Remove the cap by sending JSON null.
+    Clear,
+    /// Set the cap in USD, e.g. `SpendCapUpdate::Set(50.into())`.
+    Set(serde_json::Number),
+}
+
+impl SpendCapUpdate {
+    fn is_unchanged(&self) -> bool {
+        matches!(self, Self::Unchanged)
+    }
+}
+
+// The period may be omitted, but an explicit null would invalidate the whole PATCH.
+fn cap_period<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
+}
+
+/// The `AgentsPatchAgentGuardrailsRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct AgentsPatchAgentGuardrailsRequest {
+    #[serde(default, skip_serializing_if = "SpendCapUpdate::is_unchanged")]
+    pub overall_spend_cap_usd: SpendCapUpdate,
+    /// monthly or total. Trimmed and matched ignoring case.
+    #[serde(
+        deserialize_with = "cap_period",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub overall_spend_cap_period: Option<String>,
+    #[serde(default, skip_serializing_if = "SpendCapUpdate::is_unchanged")]
+    pub contact_spend_cap_usd: SpendCapUpdate,
+}
+
+/// Legacy contact validated on explicit profile billing selections at creation and on
+/// switches to profile billing. Supplying a contact does not update invoice delivery.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct BillingContactInfo {
     /// Full name of the billing contact or company (required)
     pub name: String,
-    /// Email address where invoices will be sent (required)
+    /// Required for validation. This legacy field does not change the invoice recipient.
     pub email: String,
     /// Phone number for the billing contact (optional)
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -963,7 +1474,7 @@ pub struct BillingTransactionV3Response {
     pub id: Option<String>,
     /// What the transaction is: payment (a card top-up or automatic top-up, in any status),
     ///             fee (a 10DLC or RCS fee taken from the balance, or a refund of one) or credit (credit Sent added
-    ///             to the balance). description says which.
+    ///             to the balance). Other ledger entries appear as fees for negative amounts and credits otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
     /// pending, completed or failed. Only a payment can be pending or failed; a fee
@@ -983,7 +1494,7 @@ pub struct BillingTransactionV3Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub balance_after: Option<f64>,
     /// What the transaction was, e.g. "10DLC campaign maintenance fee · Spring promo (CX4F2A1)": the fee and
-    ///             the campaign, brand or RCS agent it was charged for, or the kind of payment or credit.
+    ///             the campaign, brand or RCS agent it was charged for, or the kind of payment or credit. Can be simply Charge or Credit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// The card that paid. Payments made with a card only.
@@ -1361,7 +1872,7 @@ pub struct BrandContact {
     /// Contact's role in the business
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// Contact phone number in E.164 format
+    /// Contact phone as submitted. No specific format is enforced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
     /// Contact email address
@@ -1477,12 +1988,27 @@ pub struct CallParticipant {
 /// A participant to add to a call
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CallParticipantTarget {
+    /// Required by the API. Set this field to `Some`.
     /// user for one of your app users, number for a phone number
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// The app user's identity, or the phone number in E.164 format
+    /// Required by the API. Set this field to `Some`.
+    /// For user, an identity matching ^[A-Za-z0-9_-]{1,200}$. For number, an E.164 phone number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
+}
+
+/// user for one of your app users, number for a phone number
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum CallParticipantTargetKind {
+    #[default]
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "number")]
+    Number,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// One end of a call
@@ -1551,7 +2077,7 @@ pub struct Call {
     /// INITIATED, RINGING, ANSWERED, COMPLETED, FAILED, NO_ANSWER or REJECTED
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// Why the call did not complete: callback_timeout, invalid_answer, insufficient_balance, payment_method_missing, destination_blocked, callback_not_configured, rejected, no_answer, or for an agent call agent_busy or agent_unreachable. Null while the call is live, when it completed, and when it failed without a recorded reason
+    /// Why the call did not complete: callback_timeout, invalid_answer, insufficient_balance, payment_method_missing, destination_blocked, callback_not_configured, concurrent_call_limit, rejected, no_answer, or for an agent call agent_busy or agent_unreachable. Null while the call is live, when it completed, and when it failed without a recorded reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure_reason: Option<String>,
     /// When the call was placed (UTC)
@@ -1677,67 +2203,66 @@ pub struct CampaignData {
     /// List of use cases with sample messages
     #[serde(rename = "useCases", default)]
     pub use_cases: Vec<CampaignUseCaseData>,
-    /// Expected messaging volume for this campaign. Numeric string (e.g. "1999", "5000").
-    /// Values below 2000 bill at the low-volume tier.
+    /// Optional. If nonblank, supply a whole number from 1 through 2,147,483,647.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<String>,
-    /// Description of how messages flow in the campaign
+    /// Required and nonblank for TCR applications. Description of how messages flow in the campaign
     #[serde(
         rename = "messageFlow",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub message_flow: Option<String>,
-    /// URL to privacy policy
+    /// Required and nonblank for TCR applications. URL to privacy policy
     #[serde(
         rename = "privacyPolicyLink",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub privacy_policy_link: Option<String>,
-    /// URL to terms and conditions
+    /// Required and nonblank for TCR applications. URL to terms and conditions
     #[serde(
         rename = "termsAndConditionsLink",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub terms_and_conditions_link: Option<String>,
-    /// Message sent when user opts in
+    /// Required and nonblank for TCR applications. Message sent when user opts in
     #[serde(
         rename = "optinMessage",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub optin_message: Option<String>,
-    /// Message sent when user opts out
+    /// Required and nonblank for TCR applications. Message sent when user opts out
     #[serde(
         rename = "optoutMessage",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub optout_message: Option<String>,
-    /// Message sent when user requests help
+    /// Required and nonblank for TCR applications. Message sent when user requests help
     #[serde(
         rename = "helpMessage",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub help_message: Option<String>,
-    /// Comma-separated keywords that trigger opt-in (e.g., "YES, START, SUBSCRIBE")
+    /// Required and nonblank for TCR applications. Comma-separated keywords that trigger opt-in (e.g., "YES, START, SUBSCRIBE")
     #[serde(
         rename = "optinKeywords",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub optin_keywords: Option<String>,
-    /// Comma-separated keywords that trigger opt-out (e.g., "STOP, UNSUBSCRIBE, END")
+    /// Required and nonblank for TCR applications. Comma-separated keywords that trigger opt-out (e.g., "STOP, UNSUBSCRIBE, END")
     #[serde(
         rename = "optoutKeywords",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub optout_keywords: Option<String>,
-    /// Comma-separated keywords that trigger help message (e.g., "HELP, INFO, SUPPORT")
+    /// Required and nonblank for TCR applications. Comma-separated keywords that trigger help message (e.g., "HELP, INFO, SUPPORT")
     #[serde(
         rename = "helpKeywords",
         default,
@@ -1884,7 +2409,7 @@ pub struct ChannelMarket {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbers: Option<Vec<SmsNumber>>,
     /// Where this market's sender stands, in terms of who is holding it up — PROVISIONING,
-    /// ACTION_NEEDED, PENDING_REVIEW or ACTIVE. Read-only.
+    /// ACTION_NEEDED, PENDING_REVIEW, ACTIVE or INACTIVE. Read-only.
     ///
     /// Resolved rather than reported raw: a live sender reads ACTIVE whatever it still owes, a
     /// market with outstanding requirements or an open resubmission request reads ACTION_NEEDED, and a
@@ -1907,15 +2432,14 @@ pub struct ChannelMarket {
     /// is you. Omitted while ACTIVE.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// What this market has been given. Present on a list read for markets that register (brand and campaign
-    /// included, documents absent); fully populated on a single-profile read. Null only when the market
-    /// registers with nobody and no compliance data was computed — nothing to show.
+    /// Channel reads, including lists, can include this market's identity and documents.
+    /// Sender profile responses put compliance at the profile root and leave this field unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compliance: Option<SuppliedCompliance>,
 }
 
 /// Where this market's sender stands, in terms of who is holding it up — PROVISIONING,
-/// ACTION_NEEDED, PENDING_REVIEW or ACTIVE. Read-only.
+/// ACTION_NEEDED, PENDING_REVIEW, ACTIVE or INACTIVE. Read-only.
 ///
 /// Resolved rather than reported raw: a live sender reads ACTIVE whatever it still owes, a
 /// market with outstanding requirements or an open resubmission request reads ACTION_NEEDED, and a
@@ -1949,10 +2473,10 @@ pub enum ChannelMarketStateStatus {
 pub struct ChannelScore {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
-    /// Percentage (0-100) of messages on this channel that reached a successful terminal state: SENT/DELIVERED/READ for outbound, RECEIVED for inbound.
+    /// Percentage reaching SENT/DELIVERED/READ outbound or RECEIVED inbound. Excludes FILTERED, BLOCKED, SCHEDULED and CANCELLED from the denominator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub success_score: Option<i32>,
-    /// Percentage (0-100) of messages on this channel that ended in FAILED.
+    /// Percentage ending in FAILED. Excludes FILTERED, BLOCKED, SCHEDULED and CANCELLED from the denominator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fail_score: Option<i32>,
 }
@@ -1967,7 +2491,7 @@ pub struct ChannelScore {
 /// SenderValue name which one, so a customer terminating only to Kosovo never
 /// receives an event about US 10DLC.
 ///
-/// Status is the stable half of the contract. It is the same four-value
+/// Status is the stable half of the contract. It is the same five-value
 /// set GET /v3/channels publishes, computed through the same code, so an event and a read of
 /// the same market cannot disagree. A subscriber that reads nothing but the status and the subject
 /// fields is a correct subscriber. The sub-type on the envelope names the specific milestone and is
@@ -2004,10 +2528,8 @@ pub struct ChannelEventPayload {
     /// Together with channel, country, and number_type, it identifies the market.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
-    /// The market's destination country as an ISO 3166-1 alpha-2 code, for example XK. Always
-    /// present, and the property that identifies this payload among the delivered envelopes — see
-    /// DeliveredWebhookEvents. Every event in this family reports one market, and a market has
-    /// a country.
+    /// ISO 3166-1 alpha-2 destination, e.g. XK. An empty string means the source supplied
+    /// no country, which can occur on rejection, deactivation and WhatsApp events.
     pub country: String,
     /// The kind of sender the market uses, for example TEN_DLC, LOCAL, or
     /// ALPHANUMERIC. Omitted when the subject has no sender type of its own.
@@ -2029,8 +2551,8 @@ pub struct ChannelEventPayload {
     /// What this market has supplied for compliance, in the same shape as
     /// GET /v3/channels/sms/{country}/{type}. A US 10DLC market carries its brand and campaign
     /// when available, including their inheritance flags. Other markets carry their own documents,
-    /// without a brand or campaign. Brand and campaign IDs are not exposed: the country and sender
-    /// type identify the market to read or amend.
+    /// without a brand or campaign. When available, brand includes the registration ID and
+    /// each entry in campaigns includes its campaign ID.
     ///
     /// Includes supplied tax identifiers and contact details, as on the market read.
     ///
@@ -2042,12 +2564,12 @@ pub struct ChannelEventPayload {
     /// Why the market is not ACTIVE, as a stable code: an ErrorCodes CHANNEL_xxx value such
     /// as CHANNEL_001 (something you owe) or CHANNEL_002 (a correction was requested). The same code
     /// the channels resource reports for the market. Switch on this rather than on reason. Omitted while
-    /// ACTIVE.
+    /// ACTIVE and on WhatsApp events.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
     /// Why the market reached this state, as a sentence to show a person: the specific explanation when one was
     /// given (a correction explained, a campaign lapse), otherwise what reason_code means for this market.
-    /// Not a value to branch on.
+    /// WhatsApp includes a reason only when one was supplied. Use the code when available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// When the transition happened, in UTC (yyyy-MM-ddTHH:mm:ssZ).
@@ -2078,7 +2600,7 @@ pub struct ChannelsMarketMarketComplianceWriteRequest {
     pub sandbox: Option<bool>,
     /// What this market registers with. Its members are declared by the market itself — call `GET /v3/compliance/requirements?country=&type=` for the authoritative set.
     ///
-    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market's compliance is document keys, which come from configuration rather than from code and so cannot be listed in this document.
+    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market can have configured answers keyed by requirement name. Send documents as separate named multipart files. The `documents` member on reads is read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compliance: Option<MarketCompliance>,
     /// Every other key the object carries.
@@ -2107,8 +2629,10 @@ pub struct AccountChannels {
 /// The `CompleteAgentMcpSignInRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CompleteAgentMcpSignInRequest {
+    /// Required by the API. Set this field to `Some`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
 }
@@ -2116,11 +2640,10 @@ pub struct CompleteAgentMcpSignInRequest {
 /// The `CompleteProfileRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CompleteProfileRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// Webhook URL to call when profile completion finishes (success or failure)
+    /// Public HTTPS callback. Local and private destinations, numeric host shortcuts and restricted ports are rejected.
     #[serde(rename = "webHookUrl")]
     pub web_hook_url: String,
 }
@@ -2226,8 +2749,8 @@ pub struct ComplianceRequirements {
     /// same mistake as publishing a field it does not have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
-    /// Whether this market demands anything before a sender can be registered. When false, the
-    /// compliance array may be omitted entirely and the profile is ready once provisioned.
+    /// True when the requirements list is nonempty, even if every entry is optional.
+    /// Supply answers in a compliance object keyed by requirement name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     /// Pattern the sender's own value must match, where the market dictates one — alphanumeric
@@ -2238,31 +2761,19 @@ pub struct ComplianceRequirements {
     /// supplies on your behalf are never listed, and neither are ones it derives from what you send.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requirements: Option<Vec<ComplianceRequirement>>,
-    /// The calls that set this market up, in the order they have to be made, each carrying a body that can be
-    /// sent as it stands.
-    ///
-    /// This is the answer to "what do I actually do". Requirements describes each value
-    /// the market wants; this assembles those descriptions into the requests that supply them, so a caller — or an
-    /// agent acting for one — copies a body out and sends it rather than building one from a table.
-    ///
-    /// The last step is always the channel itself, and it is where the regime's own values are supplied.
-    /// The one before it, where there is one, is the brand a registering market files against — so it is a step of
-    /// its own and the channel call refuses until it exists. A market that registers with nobody has one step.
+    /// One channel step. Fill in the required values and POST to /v3/channels/sms.
+    /// Include brand identity under compliance.brand in the same request when needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<Vec<ComplianceSetupStep>>,
 }
 
-/// One call to make, with a body that can be sent as it stands.
-///
-/// The steps are ordered and the order is load-bearing: a channel that registers with a regime is filed
-/// against a brand, so the brand call comes first and the channel call refuses until it has been made. Doing them
-/// in order is the whole of setting a market up.
+/// A channel setup request with blanks for the caller's answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ComplianceSetupStep {
     /// Position in the sequence, from 1. Steps must be performed in this order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<i32>,
-    /// What this call sets up: brand or channel.
+    /// Always channel. Supply any required brand in compliance.brand on the same request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2311,7 +2822,8 @@ pub struct ContactResponse {
     /// resource this is, which the resource's own id does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<String>,
-    /// Phone number in original format
+    /// Stored numbers contain digits without the leading plus. Use format_e164 for the plus-prefixed number.
+    /// Sandbox creation echoes the supplied number and sandbox updates use a sample number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone_number: Option<String>,
     /// Phone number in E.164 format (e.g., +1234567890)
@@ -2409,10 +2921,8 @@ pub struct ContactEventPayload {
     /// The RCS agent the signal reached, when it reached one.
     ///
     /// Omitted entirely on channels that have no agent, rather than sent as null — an SMS
-    /// or WhatsApp payload does not carry this key at all. On RCS it is the counterpart to
-    /// To: a contact reaches an agent rather than a number, so exactly one of the
-    /// two is populated and never both. If you run more than one agent, this is what tells you
-    /// which of them the contact acted on.
+    /// or WhatsApp payload does not carry this key at all. On RCS, To is null.
+    /// An agent-triggered opt-out can also omit the RCS agent ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
     /// Whether the contact is opted out after this signal — the state to write to your own record.
@@ -2427,7 +2937,8 @@ pub struct ContactEventPayload {
     /// them.
     pub opt_out: bool,
     /// How the signal reached us. INBOUND_KEYWORD means the contact sent a message whose
-    /// text matched one of the keywords; PROVIDER_SIGNAL means the network reported it.
+    /// text matched one of the keywords; PROVIDER_SIGNAL means the network reported it;
+    /// AGENT means a Sent agent opted the contact out.
     /// A provider signal usually carries no message_id or text, so read both for null
     /// rather than inferring them from this field.
     pub source: String,
@@ -2491,6 +3002,9 @@ pub struct ConversationMessagesList {
 /// One number the customer holds, or is still owed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MarketNumber {
+    /// Sender UUID for agent channels.sender_ids. Omitted while assignment is pending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
     /// The market's sender type, e.g. TEN_DLC, LOCAL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
@@ -2538,24 +3052,28 @@ pub struct MarketNumbers {
 /// The `CreateAgentRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateAgentRequest {
-    /// goal (the prompt the agent runs on), mode (reactive or proactive) and decisions (auto, confirm, confirm_messages or confirm_calls).
+    /// goal, mode (reactive or proactive) and decisions (auto, confirm, confirm_messages or confirm_calls).
+    /// JSON in the shape of [`AgentBasicsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basics: Option<Value>,
-    /// sender_ids (the context's own senders), numbers_on_demand and templates_on_demand. types is named from the senders and not taken.
+    /// sender_ids (UUIDs or E.164 numbers), numbers_on_demand and templates_on_demand. types is derived from bound senders and Voice configuration; echoing the same or an empty list is accepted, while sending different values returns 422.
+    /// JSON in the shape of [`AgentChannelsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<Value>,
-    /// orchestrator (provider, model, key_source) and voice (provider,
-    /// model, voice, language, key_source, call). An agent takes calls only with a voice model
-    /// that hears and speaks them. key_source: agent runs on the agent's own key (/provider-keys).
+    /// orchestrator and voice model selections (discoverable via GET /v3/agents/models).
+    /// JSON in the shape of [`AgentModelsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Value>,
-    /// The agent's MCP servers (/mcp-servers) and the tools it may call on each: [{ "server_id", "tools" }].
+    /// The agent's MCP servers (/mcp-servers) and the tools it may call on each.
+    /// A JSON array of [`AgentConnectedMcpServerRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connected_mcp_servers: Option<Value>,
     /// The skills it follows, each whole: id, name, description, markdown.
+    /// A JSON array of [`AgentSkillRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<Value>,
-    /// lifetime (type, ends_at).
+    /// lifetime (type: continuous, workload, or until; ends_at).
+    /// JSON in the shape of [`AgentLimitsRequest`]. A `null` you put inside it is sent, and clears that setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<Value>,
     /// What the next version is called, at most 80 characters.
@@ -2564,12 +3082,12 @@ pub struct CreateAgentRequest {
     /// The first name the agent goes by. Left out with a goal or a template, Sent picks one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// One emoji the agent is listed with.
+    /// One emoji the agent is listed with. Supply a single emoji after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// What the agent should do, in the caller's own words. Sent's Composer writes the rest of the agent from it and
     /// from the account; the sections sent beside it are kept as they were sent. Without a goal or a template, the
-    /// sections are the agent's draft and name is required.
+    /// sections are the agent's draft and name is required. Up to 8000 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
     /// The agent's own model provider keys, by provider (anthropic, openai, google,
@@ -2577,7 +3095,7 @@ pub struct CreateAgentRequest {
     /// provider and kept sealed; none is ever answered back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_keys: Option<HashMap<String, String>>,
-    /// An agent template (GET /v3/agents/templates) the agent is made from. Only name and icon are taken beside it.
+    /// Supply name, goal or a saved template_id. A template_id excludes goal and catalog_template_id. Omitted orchestrator and fallback fields keep their template values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template_id: Option<String>,
     /// One of Sent's catalog templates the goal was started from, by its id: recorded as the agent's origin.
@@ -2588,8 +3106,7 @@ pub struct CreateAgentRequest {
 /// The `CreateBrandCampaignRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateBrandCampaignRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Campaign data
@@ -2599,8 +3116,7 @@ pub struct CreateBrandCampaignRequest {
 /// The `CreateContactRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateContactRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Phone number of the contact to create
@@ -2610,13 +3126,12 @@ pub struct CreateContactRequest {
 /// The `CreateProfileRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateProfileRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Profile name (required)
     pub name: String,
-    /// Profile icon URL (optional)
+    /// HTTP or HTTPS icon URL. On PATCH, an empty string clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// Profile description (optional)
@@ -2632,20 +3147,15 @@ pub struct CreateProfileRequest {
     /// Whether this profile inherits TCR campaign from organization (default: false)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherit_tcr_campaign: Option<bool>,
-    /// Billing model: profile, organization, or profile_and_organization (default: profile).
-    /// - "organization": the organization's billing details are used; no profile-level billing info needed.
-    /// - "profile": the profile is billed independently; billing_contact is required.
-    /// - "profile_and_organization": the profile is billed first with the organization as fallback; billing_contact is required.
+    /// Omission defaults to profile without requiring billing_contact. Explicit profile or profile_and_organization requires billing_contact. Use organization for organization billing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_model: Option<String>,
-    /// Billing contact for this profile. Required when billing_model is "profile" or "profile_and_organization".
-    /// Identifies who receives invoices and who is responsible for payment.
+    /// Required for validation when explicitly selecting profile or profile_and_organization.
+    /// This legacy field does not change the invoice recipient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_contact: Option<BillingContactInfo>,
     /// Direct WhatsApp Business Account credentials for this profile.
-    /// When provided, the profile uses its own WhatsApp Business Account instead of inheriting from the organization.
-    /// When omitted, the profile inherits the organization's WhatsApp Business Account (requires the organization
-    /// to have completed WhatsApp Embedded Signup).
+    /// When omitted, the profile is created without a WhatsApp account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whatsapp_business_account: Option<WhatsappBusinessAccountCredentials>,
     /// Brand and KYC information for this profile (optional).
@@ -2653,9 +3163,8 @@ pub struct CreateProfileRequest {
     /// Cannot be set when inherit_tcr_brand is true.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<BrandsBrandData>,
-    /// Payment card details for this profile (optional).
-    /// Accepted when billing_model is "profile" or "profile_and_organization".
-    /// Not persisted on our servers — forwarded to the payment processor.
+    /// Deprecated. Omit this field. No card is registered or forwarded to a payment processor.
+    /// Deprecated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payment_details: Option<PaymentDetails>,
     /// Deprecated. Accepted and ignored. Contact and template sharing between sender profiles is gone
@@ -2688,14 +3197,12 @@ pub struct CreateProfileRequest {
 /// The `CreateSenderProfileRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateSenderProfileRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Display name for the profile. Required.
     pub name: String,
-    /// Short name, which is also the SMS sender id — required. 3–11 characters of letters, numbers and
-    /// spaces, with at least one letter.
+    /// SMS sender ID. After trimming, use 3–11 ASCII letters, digits or spaces with at least one letter.
     pub short_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -2709,7 +3216,7 @@ pub struct CreateSenderProfileRequest {
     /// Who pays for what this profile sends.
     /// { "inherit": true } bills the organization; { "inherit": false } (or an empty block) bills
     /// the profile only. Omitting the block bills the profile first, with the organization covering what the
-    /// profile's balance cannot. Reads report that default as { "inherit": false }; GET /v3/account
+    /// profile's balance cannot. Reads report that default as { "inherit": false }; GET /v3/me
     /// reports it in settings.billing_model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing: Option<SenderProfileBillingRequest>,
@@ -2721,23 +3228,38 @@ pub struct CreateSenderProfileRequest {
     pub channels: Option<SenderProfileChannels>,
     /// What this market registers with. Its members are declared by the market itself — call `GET /v3/compliance/requirements?country=&type=` for the authoritative set.
     ///
-    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market's compliance is document keys, which come from configuration rather than from code and so cannot be listed in this document.
+    /// **US `TEN_DLC` is the only market that registers with a regime**, and the only one whose compliance carries `brand` and `campaign`; those are the members described here. Every other market can have configured answers keyed by requirement name. Send documents as separate named multipart files. The `documents` member on reads is read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compliance: Option<MarketCompliance>,
+}
+
+/// Who is notified about this profile's events: ORGANIZATION, SENDER_PROFILE, or
+/// ORGANIZATION_AND_SENDER_PROFILE. Omitting it leaves the profile on the Organization default.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum CreateSenderProfileRequestNotifications {
+    #[default]
+    #[serde(rename = "ORGANIZATION")]
+    Organization,
+    #[serde(rename = "SENDER_PROFILE")]
+    SenderProfile,
+    #[serde(rename = "ORGANIZATION_AND_SENDER_PROFILE")]
+    OrganizationAndSenderProfile,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// The `CreateTemplateRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateTemplateRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Template display name (optional). When omitted or blank, a name is generated from the template's
-    /// content. It can be changed afterwards with PUT /v3/templates/{id}.
+    /// content. It can be changed afterwards with PUT /v3/templates/{id}. Up to 255 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Template category: MARKETING, UTILITY, AUTHENTICATION (optional, auto-detected if not provided)
+    /// Template category: MARKETING, UTILITY, AUTHENTICATION (optional, auto-detected if not provided) When nonblank, use MARKETING, UTILITY or AUTHENTICATION.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
     /// Template language code (e.g., en_US) (optional, auto-detected if not provided)
@@ -2745,7 +3267,7 @@ pub struct CreateTemplateRequest {
     pub language: Option<String>,
     /// Template definition including header, body, footer, and buttons
     pub definition: TemplateDefinition,
-    /// Source of template creation (default: from-api)
+    /// Reserved after trimming, ignoring case: from-org-template, from-inherited-template, from-agent and from-mcp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creation_source: Option<String>,
     /// Create this template automatically on every sender profile of the organization, now and in future
@@ -2761,20 +3283,22 @@ pub struct CreateTemplateRequest {
 /// The `CreateVoiceAgentRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateVoiceAgentRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// A name for your own reference, 1 to 100 characters.
+    /// Required by the API. Set this field to `Some`.
+    /// A name for your own reference, 1 to 100 characters. Up to 100 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     /// text: Sent turns the caller's speech into text and the agent's text into speech, so the agent
-    /// exchanges text frames. audio: the agent receives and sends the sound itself.
+    /// exchanges text frames. audio: the agent receives and sends the sound itself. Use text or audio. Trimmed and matched ignoring case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_type: Option<String>,
     /// Where the gateway connects to the agent for each call: an absolute wss:// URL on a public host,
-    /// at most 2,048 characters. The handshake is signed with the agent's signing_secret. Leave it out
-    /// and the agent dials in instead, connecting to the gateway with your API key.
+    /// at most 2,048 characters. The host is looked up when the agent is saved and must resolve to a public
+    /// address. The handshake is signed with the agent's signing_secret. Leave it out and the agent
+    /// dials in instead, connecting to the gateway with your API key. Up to 2048 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub websocket_url: Option<String>,
     /// Text sessions only: how the caller is spoken to and listened to.
@@ -2784,11 +3308,11 @@ pub struct CreateVoiceAgentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<VoiceAgentAudioSpec>,
     /// Text sessions only: what the caller hears as soon as the call is answered, before the agent's first
-    /// turn. 1 to 4,096 characters. Omit it and the agent speaks first.
+    /// turn. 1 to 4,096 characters. Omit it and the agent speaks first. Up to 4096 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub greeting: Option<String>,
     /// What the agent may do to the call: any of transfer, hangup, send_dtmf and
-    /// hold. Default ["hangup"]. transfer needs at least one transfer_targets entry.
+    /// hold. Defaults to hangup and send_dtmf, plus transfer when transfer_targets has entries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<String>>,
     /// Where the agent may transfer a call to, up to 20 parties: a phone number (kind: number, E.164),
@@ -2809,10 +3333,10 @@ pub struct CreateVoiceAgentRequest {
 /// The `CreateVoiceTokenRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateVoiceTokenRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
+    /// Required by the API. Set this field to `Some`.
     /// Your identifier for the app user, such as an agent or account id. Letters, digits, hyphens and underscores only, up to 200 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
@@ -2827,24 +3351,27 @@ pub struct CreateVoiceTokenRequest {
 /// The `CreateWebhookV3Request` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateWebhookV3Request {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     pub display_name: String,
+    /// Required by the API. Set this field to `Some`.
+    /// Supply an absolute HTTP or HTTPS URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint_url: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_types: Option<Vec<String>>,
+    /// Keys must be recognized customer event parents. Values are subtype lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_filters: Option<HashMap<String, Vec<String>>>,
-    /// Accepted and ignored: a webhook reaches sender profiles through is_inheritable.
+    /// Legacy selection. Event types and filters are validated. Use is_inheritable to include sender profiles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_profile: Option<WebhookSenderProfileConfig>,
-    /// Accepted and ignored: Svix retries a webhook on its own schedule.
+    /// Stored retry setting. Version 2 deliveries follow the delivery service's retry schedule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_count: Option<i32>,
-    /// Accepted and ignored: the delivery timeout is Svix's.
+    /// Stored timeout in seconds. Version 2 deliveries use the delivery service's timeout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<i32>,
     /// Also delivers every sender profile's events to this webhook, at the same URL and with the same signing
@@ -2859,17 +3386,39 @@ pub struct CreateWebhookV3Request {
     pub agent_id: Option<String>,
 }
 
+/// The values of `CreateWebhookV3RequestEventTypesItem`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum CreateWebhookV3RequestEventTypesItem {
+    #[default]
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "call")]
+    Call,
+    #[serde(rename = "channel")]
+    Channel,
+    #[serde(rename = "contact")]
+    Contact,
+    #[serde(rename = "link")]
+    Link,
+    #[serde(rename = "message")]
+    Message,
+    #[serde(rename = "templates")]
+    Templates,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
 /// The `CreateWhatsappEmbeddedSignupRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateWhatsappEmbeddedSignupRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Where to send the browser when the business is done, with status (connected or
     /// cancelled) and your state added to the query. An absolute https URL; http only on localhost.
     /// Its origin also receives the outcome as a postMessage when you opened the link in a popup.
-    /// Omit it and the page tells the business it can close the window.
+    /// Omit it and the page tells the business it can close the window. Up to 1024 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_url: Option<String>,
     /// A value of your own, such as your id for the business, handed back unchanged on return_url.
@@ -2884,6 +3433,7 @@ pub struct CreateWhatsappEmbeddedSignupRequest {
 /// The `DecideAgentDecisionRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct DecideAgentDecisionRequest {
+    /// Required by the API. Set this field to `Some`.
     /// confirmed or rejected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
@@ -2892,8 +3442,32 @@ pub struct DecideAgentDecisionRequest {
     pub reason: Option<String>,
 }
 
-/// The same shape as `AgentMutationRequest`.
-pub type DeleteAgentRequest = AgentMutationRequest;
+/// confirmed or rejected.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum DecideAgentDecisionRequestStatus {
+    #[default]
+    #[serde(rename = "confirmed")]
+    Confirmed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Response for DELETE /v3/agents/{id}, including any agent-scoped webhooks deleted by cascade (P2-8A).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DeleteAgentResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade_deleted_webhook_ids: Option<Vec<String>>,
+    /// Present and true if listing or deleting webhooks failed after the agent was removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_cleanup_incomplete: Option<bool>,
+}
 
 /// The same shape as `AgentMutationRequest`.
 pub type DeleteAgentTemplateRequest = AgentMutationRequest;
@@ -2907,14 +3481,13 @@ pub type DeleteContactRequest = MutationRequest;
 /// The same shape as `MutationRequest`.
 pub type DeleteProfileRequest = MutationRequest;
 
-/// The same shape as `EmptyRequest`.
-pub type DeleteSenderProfileRequest = EmptyRequest;
+/// The same shape as `MutationRequest`.
+pub type DeleteSenderProfileRequest = MutationRequest;
 
 /// The `DeleteTemplateRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct DeleteTemplateRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Whether to also delete the template from WhatsApp/Meta (optional, defaults to false)
@@ -2925,19 +3498,43 @@ pub struct DeleteTemplateRequest {
 /// The same shape as `MutationRequest`.
 pub type DeleteVoiceAgentRequest = MutationRequest;
 
-/// The same shape as `EmptyRequest`.
-pub type DeleteWebhookV3Request = EmptyRequest;
+/// The same shape as `MutationRequest`.
+pub type DeleteWebhookV3Request = MutationRequest;
 
 /// The `DeployAgentRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct DeployAgentRequest {
-    /// Also saves the agent's definition as an agent template of the calling context, named after the agent; the
+    /// Also saves the agent's definition as a template named with the first 120 characters of the agent's name; the
     /// answer's template is the one saved. False by default. Nothing is saved when the deploy is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_as_template: Option<bool>,
     /// What this version is called, at most 80 characters; overrides draft.label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+}
+
+/// One deployable orchestrator model offered on Sent's managed key (GET /v3/agents/models).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DeployableOrchestratorModelResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_source: Option<String>,
+}
+
+/// One deployable speaking voice model and its supported voices (GET /v3/agents/models).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DeployableVoiceModelResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voices: Option<Vec<String>>,
 }
 
 /// Configuration for AUTHENTICATION category templates
@@ -3009,8 +3606,8 @@ pub struct MessageBody {
     /// MMS subject line. Null on every other channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
-    /// MMS attachments, as the publicly fetchable URLs handed to the carrier. Null on every other
-    /// channel.
+    /// Media recorded with the message, including MMS attachments, RCS files and template media,
+    /// and captured inbound attachments.
     ///
     /// Persisted rather than derived because a resend and a curfew release rebuild the send from
     /// the stored row — MessageReplayCommandBuilder reads templateId and
@@ -3052,7 +3649,7 @@ pub struct MessageButton {
 /// The media asset that rode a message's header, recorded as sent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MessageHeaderMedia {
-    /// "image", "video" or "document" — taken from the header's media variable.
+    /// image, video, document, gif (legacy WhatsApp header) or animation (content template).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
     /// The https URL the caller supplied for this send. Never the template's stored
@@ -3153,12 +3750,8 @@ pub struct TemplateBodyContent {
     pub r#type: Option<String>,
     /// The body copy, with variables written as {{index:variable}}.
     ///
-    /// Length cap depends on which channel this body belongs to:
-    /// TemplateContentLimits.MaxBodyLength (1024) for multiChannel, sms and
-    /// whatsapp — Meta's BODY limit, which a multiChannel body may be delivered under —
-    /// and TemplateContentLimits.MaxRcsBodyLength (3072) for an rcs body, which never
-    /// reaches Meta. The maxLength advertised on this schema is the 1024 one, because all four
-    /// channel bodies share this single schema — an rcs body between the two is accepted.
+    /// Up to 1,024 characters for multiChannel, sms and whatsapp, 1,600 for mms and
+    /// 3,072 for rcs. MMS may omit text when it supplies an attachment.
     ///
     /// Meta requires every variable to carry surrounding context, so a body is refused unless it also
     /// satisfies all of the following (enforced by TemplateDefinitionValidator):
@@ -3172,6 +3765,11 @@ pub struct TemplateBodyContent {
     /// Example: "Hello {{0:variable}}! Welcome to {{1:variable}}. We are glad to have you on
     /// board." — two variables, so at least five words are required, and the copy after the final
     /// variable contains letters.
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub template: String,
     /// The variables referenced by the body copy, one entry per {{index:variable}} placeholder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3189,13 +3787,13 @@ pub struct TemplateButton {
     /// they should appear — order matters on RCS, where only the first four buttons render.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<i32>,
-    /// The type of button (e.g., QUICK_REPLY, URL, PHONE_NUMBER, VOICE_CALL, COPY_CODE)
+    /// Use QUICK_REPLY, URL, VOICE_CALL, PHONE_NUMBER, COPY_CODE or OTP. Button types are case-sensitive.
     pub r#type: String,
     /// Properties specific to the button type
     pub props: TemplateButtonProps,
 }
 
-/// The `TemplateButtonProps` object.
+/// Except for OTP, include text. QUICK_REPLY needs quickReplyType, PHONE_NUMBER needs countryCode and phoneNumber, COPY_CODE needs offerCode, VOICE_CALL needs activeFor, and URL needs urlType and url. A dynamic URL needs one trailing variable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateButtonProps {
     /// The button's label. Required for every button type, and capped at
@@ -3209,24 +3807,71 @@ pub struct TemplateButtonProps {
     ///
     /// AUTHENTICATION OTP buttons are the exception: Meta auto-localizes their label from the
     /// template language, and the converter drops whatever text was sent.
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub text: String,
-    #[serde(rename = "quickReplyType")]
+    /// For QUICK_REPLY, use custom or pre-configured.
+    #[serde(
+        rename = "quickReplyType",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub quick_reply_type: String,
-    #[serde(rename = "urlType")]
+    /// For URL, use static or dynamic.
+    #[serde(
+        rename = "urlType",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub url_type: String,
+    /// An HTTP or HTTPS address. Static URLs have no variables. A dynamic URL ends in its single variable placeholder.
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub url: String,
     /// Variables embedded in a dynamic URL button (only when UrlType = dynamic).
     /// Count is capped by TemplateContentLimits.MaxUrlButtonVariables; the placeholder must
     /// appear at the end of Url (validated in TemplateDefinitionValidator).
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub variables: Vec<TemplateVariable>,
-    #[serde(rename = "activeFor")]
+    #[serde(
+        rename = "activeFor",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub active_for: i32,
-    #[serde(rename = "countryCode")]
+    #[serde(
+        rename = "countryCode",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub country_code: String,
-    #[serde(rename = "phoneNumber")]
+    #[serde(
+        rename = "phoneNumber",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub phone_number: String,
-    #[serde(rename = "offerCode")]
+    #[serde(
+        rename = "offerCode",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub offer_code: String,
     #[serde(rename = "otpType", default, skip_serializing_if = "Option::is_none")]
     pub otp_type: Option<String>,
@@ -3286,9 +3931,9 @@ pub struct TemplateFooter {
     /// The type of footer (typically "text")
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
-    /// The footer template text with optional variable placeholders
+    /// Nonblank literal footer text. Placeholders are rejected.
     pub template: String,
-    /// List of variables used in the footer template
+    /// Footer text cannot contain variables. Omit this list or leave it empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variables: Option<Vec<TemplateVariable>>,
 }
@@ -3296,15 +3941,16 @@ pub struct TemplateFooter {
 /// Header section of a message template
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateHeader {
-    /// The kind of header. One of:
+    /// Header kinds supported for Meta submission. Saving a draft can apply text rules to an
+    /// unknown kind; submission rejects unsupported kinds. On creation, media headers require
+    /// an s.dm sample in example_url or the media variable's sample. On update it is optional.
     ///
     /// text — up to 60 characters, at most one variable.
-    /// image — png, jpg or jpeg. Needs ExampleUrl.
-    /// video — mp4. Needs ExampleUrl.
-    /// gif — mp4, max 3.5MB. WhatsApp renders larger files as an ordinary video. Needs
-    /// ExampleUrl.
+    /// image — png, jpg or jpeg.
+    /// video — mp4.
+    /// gif — mp4, max 3.5MB. WhatsApp renders larger files as an ordinary video.
     /// document — pdf or docx; only the first page is shown as a thumbnail, so pdf is the
-    /// practical choice. Needs ExampleUrl.
+    /// practical choice.
     /// location — a map pin, supplied through Location.
     ///
     /// Kept lowercase because MetaToTemplateConverter writes Meta's format
@@ -3312,8 +3958,13 @@ pub struct TemplateHeader {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
     /// The header template text with optional variable placeholders (e.g., "Welcome to {{0:variable}}")
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub template: String,
-    /// List of variables used in the header template
+    /// A text header accepts one variable. A location header can contain four.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variables: Option<Vec<TemplateVariable>>,
     /// Request-only. The s.dm URL of the asset Meta's reviewers see — https://s.dm/s/{ID}, eight
@@ -3357,46 +4008,26 @@ pub struct TemplateHeaderLocation {
 /// One attachment on an MMS template body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateMediaItem {
-    /// Publicly fetchable https URL. The carrier's MMSC fetches this at send time, so it has to
-    ///             stay reachable and unauthenticated for the life of the send — including retries and a DLQ
-    ///             replay — which is why a presigned URL is not a valid value here.
+    /// When supplied, use a public HTTPS URL with a DNS hostname. IP literals are refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// One of MmsMediaTypes. Advisory: the carrier reads the Content-Type off the
-    ///             fetched object, not this field. It exists so an authoring UI can render the right preview and so a
-    ///             reviewer can see what was intended.
+    /// Optional, case-insensitive: image, video, document or contact.
     #[serde(rename = "mediaType", default, skip_serializing_if = "Option::is_none")]
     pub media_type: Option<String>,
 }
 
-/// The `TemplateMmsBodyContent` object.
+/// Supply nonblank template text, one media item, or both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateMmsBodyContent {
     /// The type of body content. Defaults to "text" when omitted, which also fills it in when reading
     /// stored bodies saved without it; the template editor refuses to load a body with no type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
-    /// The body copy, with variables written as {{index:variable}}.
-    ///
-    /// Length cap depends on which channel this body belongs to:
-    /// TemplateContentLimits.MaxBodyLength (1024) for multiChannel, sms and
-    /// whatsapp — Meta's BODY limit, which a multiChannel body may be delivered under —
-    /// and TemplateContentLimits.MaxRcsBodyLength (3072) for an rcs body, which never
-    /// reaches Meta. The maxLength advertised on this schema is the 1024 one, because all four
-    /// channel bodies share this single schema — an rcs body between the two is accepted.
-    ///
-    /// Meta requires every variable to carry surrounding context, so a body is refused unless it also
-    /// satisfies all of the following (enforced by TemplateDefinitionValidator):
-    /// At least one letter before the first variable and after the last — trailing punctuation
-    /// such as "... {{1:variable}}." does not count.
-    /// At least (2 × variable count) + 1 words once the placeholders are removed.
-    /// No two variables adjacent with only whitespace between them.
-    /// No leading or trailing newline, no more than two consecutive line breaks, and no more than
-    /// four consecutive spaces.
-    ///
-    /// Example: "Hello {{0:variable}}! Welcome to {{1:variable}}. We are glad to have you on
-    /// board." — two variables, so at least five words are required, and the copy after the final
-    /// variable contains letters.
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub template: String,
     /// The variables referenced by the body copy, one entry per {{index:variable}} placeholder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3428,30 +4059,51 @@ pub struct TemplateVariable {
     /// The variable's name, and the key callers use for it in a send request's parameters object.
     /// Must start with a letter and hold only letters, digits and underscores.
     pub name: String,
-    /// One of variable, link or media. Decides which Props fields
-    /// are required.
+    /// Use variable, link or media. Each type requires different props.
     pub r#type: String,
     pub props: TemplateVariableProps,
 }
 
-/// The `TemplateVariableProps` object.
+/// For variable, supply variableType and a sample (optional for authentication templates). For link, supply url. For media, supply mediaType.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateVariableProps {
-    #[serde(rename = "variableType")]
+    /// Variable type: text, link, image or file.
+    #[serde(
+        rename = "variableType",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub variable_type: String,
     /// Example value substituted into the template when previewing it and when submitting it to
     /// Meta for review. Free text by nature, so the converter accepts a JSON number or boolean here
     /// and normalizes it — see JsonScalarToStringConverter for why — and guarantees it
     /// is always serialized back out as a JSON string.
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub sample: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regex: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub url: String,
     #[serde(rename = "shortUrl", default, skip_serializing_if = "Option::is_none")]
     pub short_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<String>,
-    #[serde(rename = "mediaType")]
+    /// Media format. A header media slot can supply a sample without a static URL.
+    #[serde(
+        rename = "mediaType",
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub media_type: String,
 }
 
@@ -3713,6 +4365,8 @@ pub type GetWebhooksV3Request = EmptyRequest;
 /// The `GrantAgentMcpServerRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct GrantAgentMcpServerRequest {
+    /// Required by the API. Set this field to `Some`.
+    /// An empty list revokes access. Otherwise include at least one nonblank tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<String>>,
     /// What the version a running agent makes is called, at most 80 characters.
@@ -3773,7 +4427,8 @@ pub struct InboundMessageEventPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     /// Attachments the contact sent, present only on channels that carry them (mms today) and
-    /// omitted entirely otherwise.
+    /// omitted otherwise. Some inbound MMS routes forward text only: their attachments are unavailable
+    /// both here and on the stored message.
     ///
     /// Each url points at the carrier's own copy of the file — sent.dm records where the
     /// attachment is, not the attachment itself. The link is unauthenticated and expires on the
@@ -3818,15 +4473,15 @@ pub struct InboundMessageEventPayload {
 /// The `InviteUserRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct InviteUserRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// User email address (required)
+    /// One email address, up to 254 characters after trimming. No display name, internal whitespace, controls, commas or semicolons.
     pub email: String,
     /// User full name (required)
     pub name: String,
-    /// User role: admin, billing, or developer (required)
+    /// Required by the API. Set this field to `Some`.
+    /// Required: admin, billing or developer. Matched ignoring case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
 }
@@ -3948,7 +4603,7 @@ pub struct LinkEventPayload {
 /// The `ListAgentComposerMessagesRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ListAgentComposerMessagesRequest {
-    /// Only the messages after this one; 0, the default, from the first.
+    /// The cursor. The list methods take it in their params.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_seq: Option<i32>,
 }
@@ -3965,7 +4620,7 @@ pub type ListAgentInstancesRequest = EmptyRequest;
 /// The same shape as `EmptyRequest`.
 pub type ListAgentVersionsRequest = EmptyRequest;
 
-/// The compliance values a market registers with. `brand` and `campaign` apply to US `TEN_DLC`; other markets fill this map with the document keys their own requirements name.
+/// The compliance values a market registers with. `brand` and `campaign` apply to US `TEN_DLC`; other markets use keys from their own requirements for answers. Upload files separately.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MarketCompliance {
     /// Business identity. The identity the registration is filed against. Omit to have none; { "inherit": true } to register under your organization's.
@@ -4087,7 +4742,7 @@ pub struct MarketComplianceCampaign {
     /// Terms and conditions URL. TCR termsAndConditionsLink. Required when `compliance.campaign.inherit != true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms_and_conditions_link: Option<String>,
-    /// Expected monthly volume. Required whenever the campaign's fields are written. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED. Omitting it registers the campaign at the higher-fee standard tier. Required when `compliance.campaign.inherit != true`, whenever its block is written.
+    /// Expected monthly volume. Required when submitting a campaign. Omit on a partial update to keep the stored value. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED. Required when `compliance.campaign.inherit != true`, whenever its block is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<String>,
 }
@@ -4136,8 +4791,7 @@ pub enum MarketComplianceCampaignUseCasesItemUseCase {
 /// The `MarketNumbersRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MarketNumbersRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// The campaign to add the numbers to, as campaigns[].id reports it. Required on SMS US TEN_DLC,
@@ -4148,7 +4802,7 @@ pub struct MarketNumbersRequest {
     /// quantity defaults to 1, and an entry without area_code means any area code. Required.
     ///
     /// POST adds them to what the market or campaign already asks for; PATCH replaces that list
-    /// with them, and has to cover every number already held, since none is ever released.
+    /// with them, and has to cover every number already held, since none is ever released. The sum of all quantities must not exceed 49.
     #[serde(default)]
     pub numbers: Vec<SmsNumberRequest>,
 }
@@ -4170,11 +4824,10 @@ pub struct MessageActivities {
 
 /// A single message activity event for v3 API.
 ///
-/// The activity list mixes statuses, so unlike a message it is one shape rather than two: a SCHEDULED
-/// entry carries scheduled_at, and every other entry has no such key.
+/// SCHEDULED and CANCELLED can carry scheduled_at.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MessageActivity {
-    /// Activity status. Outbound: QUEUED, PROCESSED, ROUTED, SCHEDULED, SENT, DELIVERED, READ, FAILED.
+    /// Activity status. Outbound: QUEUED, PROCESSED, ROUTED, SCHEDULED, SENT, DELIVERED, READ, FAILED, CANCELLED, FILTERED, BLOCKED.
     /// Inbound (from contact): RECEIVED (terminal).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
@@ -4187,11 +4840,8 @@ pub struct MessageActivity {
     /// When this activity occurred
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// SCHEDULED and CANCELLED activities only, in UTC: on a SCHEDULED entry, when the held
-    /// message will be released for delivery; on a CANCELLED entry, the instant that was called off. Same
-    /// wire name as on the send response, the message and the webhook. Omitted on every other activity. A message
-    /// that quiet hours moved at release has two SCHEDULED entries, each carrying the instant as it stood at
-    /// that moment.
+    /// Due time in UTC on SCHEDULED or the time called off on CANCELLED. If quiet hours move the hold,
+    /// the timeline returns only the later SCHEDULED entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
     /// Why the message reached this status, as a stable platform code such as DELIVERY_007
@@ -4204,10 +4854,10 @@ pub struct MessageActivity {
     /// Omitted whenever reason_code is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// Channel cost for this activity (e.g., SMS/WhatsApp provider cost), formatted to 4 decimal places.
+    /// Total channel cost for the message, repeated on each activity to four decimal places.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<String>,
-    /// Active contact markup applied on top of the channel cost, formatted to 4 decimal places.
+    /// Total active contact markup for the message, repeated on each activity to four decimal places.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_contact_price: Option<String>,
 }
@@ -4220,6 +4870,7 @@ pub struct MessageChannelOptions {
     /// and stored, not acted on yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     /// Sender numbers in E.164. Each must be an active sender on your account for this channel. That is
     /// account state rather than request shape, so it is decided per message: the request is accepted
     /// with 202 and a message naming an unusable number is recorded BLOCKED with error code
@@ -4255,13 +4906,13 @@ pub struct MessageRecipient {
     /// Identifier for tracking this recipient's message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,
-    /// Phone number in E.164 format.
+    /// Recipient as supplied, which can omit the leading plus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
-    /// Channel this message will be sent on — sms, whatsapp — or null to auto-detect.
+    /// Requested channel: sms, whatsapp, rcs or mms. Automatic routing returns sent on live requests and can be null in sandbox.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
-    /// Resolved template body for this recipient's channel, or null when the channel is auto-detected.
+    /// Body preview when available. Automatic routing can show an SMS preview before the final channel is selected. Simulated recipients can omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
 }
@@ -4324,10 +4975,13 @@ pub struct Message {
     /// reason_code is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// UTC release time when the message was scheduled. Omitted for immediate sends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheduled_at: Option<String>,
 }
 
-/// Body of an outbound message lifecycle event. Delivered once per status change, so a single
-/// message produces several of these as it moves toward a terminal status.
+/// Outbound lifecycle event or message charge. A positive inbound charge also generates
+/// message.charged with status RECEIVED.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MessageEventPayload {
     /// When the message reached the status this event reports, in UTC
@@ -4492,8 +5146,8 @@ pub struct NumberTypeEntry {
     pub capabilities: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_way: Option<bool>,
-    /// The other countries a live sender of this type can also send to. Empty when it reaches its own country
-    ///             only.
+    /// Configured additional destinations. US TEN_DLC coverage in other territories uses separate
+    ///             copies of the number and is not listed here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_countries: Option<Vec<NumberTypeDestination>>,
     /// The pattern a sender id you choose must match, for a type whose sender you name (an alphanumeric sender id),
@@ -4502,7 +5156,7 @@ pub struct NumberTypeEntry {
     /// value is accepted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_id_regex: Option<String>,
-    /// The fees per number, in USD: its setup fee and its recurring fee, charged when the number is activated.
+    /// Setup and recurring fees per number in USD. See each fee's charge_on for timing.
     /// Registration fees (a US 10DLC brand, campaign or resubmission) are not listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fees: Option<Vec<RequirementFee>>,
@@ -4528,8 +5182,7 @@ pub struct NumberTypeEntry {
 /// The `PatchCallParticipantRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct PatchCallParticipantRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// true to mute the participant, false to unmute them
@@ -4541,40 +5194,40 @@ pub struct PatchCallParticipantRequest {
 pub struct PatchMarketCampaignRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// What this programme sends. TCR description: what recipients will get and why, in a sentence. The only one of these TCR takes verbatim as a description of the programme, which is why it is asked for rather than derived from the customer's name. Required when `compliance.campaign.inherit != true`.
+    /// What this programme sends. TCR description: what recipients will get and why, in a sentence. The only one of these TCR takes verbatim as a description of the programme, which is why it is asked for rather than derived from the customer's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Consent narrative. TCR messageFlow: how recipients opt in, in prose. Under 40 characters is refused, and carriers reject vague descriptions — say where opt-in happens, that the box is unchecked by default, and that consent is not a condition of purchase. Required when `compliance.campaign.inherit != true`.
+    /// Consent narrative. TCR messageFlow: how recipients opt in, in prose. Under 40 characters is refused, and carriers reject vague descriptions — say where opt-in happens, that the box is unchecked by default, and that consent is not a condition of purchase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_flow: Option<String>,
-    /// Use cases. What the campaign sends, and an example of each. One to five entries; how they register is decided by volume, never declared. Required when `compliance.campaign.inherit != true`.
+    /// Use cases. What the campaign sends, and an example of each. One to five entries; how they register is decided by volume, never declared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_cases: Option<Vec<PatchMarketCampaignRequestUseCasesItem>>,
-    /// Opt-in confirmation. TCR optinMessage. Should state message frequency and that rates may apply. Its presence is what sets subscriberOptin. Required when `compliance.campaign.inherit != true`.
+    /// Opt-in confirmation. TCR optinMessage. Should state message frequency and that rates may apply. Its presence is what sets subscriberOptin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opt_in_message: Option<String>,
-    /// Opt-out confirmation. TCR optoutMessage. Its presence is what sets subscriberOptout. Required when `compliance.campaign.inherit != true`.
+    /// Opt-out confirmation. TCR optoutMessage. Its presence is what sets subscriberOptout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opt_out_message: Option<String>,
-    /// Help reply. TCR helpMessage. Its presence is what sets subscriberHelp. Required when `compliance.campaign.inherit != true`.
+    /// Help reply. TCR helpMessage. Its presence is what sets subscriberHelp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help_message: Option<String>,
-    /// Opt-in keywords. TCR optinKeywords, comma separated, e.g. START,YES. Required when `compliance.campaign.inherit != true`.
+    /// Opt-in keywords. TCR optinKeywords, comma separated, e.g. START,YES.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opt_in_keywords: Option<String>,
-    /// Opt-out keywords. TCR optoutKeywords, comma separated. STOP, END, CANCEL, UNSUBSCRIBE and QUIT are honoured regardless of what is declared. Required when `compliance.campaign.inherit != true`.
+    /// Opt-out keywords. TCR optoutKeywords, comma separated. STOP, END, CANCEL, UNSUBSCRIBE and QUIT are honoured regardless of what is declared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opt_out_keywords: Option<String>,
-    /// Help keywords. TCR helpKeywords, comma separated, e.g. HELP,INFO. Required when `compliance.campaign.inherit != true`.
+    /// Help keywords. TCR helpKeywords, comma separated, e.g. HELP,INFO.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help_keywords: Option<String>,
-    /// Privacy policy URL. TCR privacyPolicyLink. Required when `compliance.campaign.inherit != true`.
+    /// Privacy policy URL. TCR privacyPolicyLink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy_policy_link: Option<String>,
-    /// Terms and conditions URL. TCR termsAndConditionsLink. Required when `compliance.campaign.inherit != true`.
+    /// Terms and conditions URL. TCR termsAndConditionsLink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms_and_conditions_link: Option<String>,
-    /// Expected monthly volume. Required whenever the campaign's fields are written. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED. Omitting it registers the campaign at the higher-fee standard tier. Required when `compliance.campaign.inherit != true`, whenever its block is written.
+    /// Expected monthly volume. Required when submitting a campaign. Omit on a partial update to keep the stored value. A whole number of messages, e.g. 1000 or 10000. Decides how the campaign registers and which fee tier applies: below the low-volume threshold it registers as LOW_VOLUME with sub-use-cases, above it as a single use case or MIXED.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<String>,
     /// Every other key the object carries.
@@ -4623,14 +5276,19 @@ pub enum PatchMarketCampaignRequestUseCasesItemUseCase {
     Other(String),
 }
 
-/// The `PatchSenderProfileRequest` object.
+/// Supply at least one of name, short_name, notifications or description. Only description can be cleared with null.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct PatchSenderProfileRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub name: String,
+    /// SMS sender ID. After trimming, use 3–11 ASCII letters, digits or spaces with at least one letter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4641,20 +5299,35 @@ pub struct PatchSenderProfileRequest {
     pub notifications: Option<String>,
 }
 
+/// Who is notified about this profile's events: ORGANIZATION, SENDER_PROFILE, or
+/// ORGANIZATION_AND_SENDER_PROFILE. Cannot be cleared — a supplied value must be one of those.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum PatchSenderProfileRequestNotifications {
+    #[default]
+    #[serde(rename = "ORGANIZATION")]
+    Organization,
+    #[serde(rename = "SENDER_PROFILE")]
+    SenderProfile,
+    #[serde(rename = "ORGANIZATION_AND_SENDER_PROFILE")]
+    OrganizationAndSenderProfile,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
 /// The `PatchVoiceAgentRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct PatchVoiceAgentRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// A new name, 1 to 100 characters.
+    /// A new name, 1 to 100 characters. Up to 100 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// text or audio. Changing it drops the settings the other type cannot have (speech, audio, greeting) unless the body sends them.
+    /// text or audio. Changing it drops the settings the other type cannot have (speech, audio, greeting) unless the body sends them. Use text or audio. Trimmed and matched ignoring case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_type: Option<String>,
-    /// A new wss:// URL, or null for an agent that dials in.
+    /// A new wss:// URL, or null for an agent that dials in. Up to 2048 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub websocket_url: Option<String>,
     /// Text sessions: { setting, voice, language }, replaced whole; null restores the defaults.
@@ -4663,7 +5336,7 @@ pub struct PatchVoiceAgentRequest {
     /// Audio sessions: { sample_rate }; null restores the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<VoiceAgentAudioSpec>,
-    /// A new greeting, or null for none.
+    /// A new greeting, or null for none. Up to 4096 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub greeting: Option<String>,
     /// The whole list of tools; null restores the default.
@@ -4686,8 +5359,7 @@ pub struct PatchVoiceAgentRequest {
 /// The `PatchVoiceChannelRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct PatchVoiceChannelRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// ACTIVE turns calls on for the number again, INACTIVE turns them off. Matched
@@ -4744,7 +5416,7 @@ pub type PhoneNumberRequest = EmptyRequest;
 pub type ProfileBaseRequest = EmptyRequest;
 
 /// Response acknowledging that profile completion has been accepted and started in the background.
-/// The provided webhook URL will be called when processing finishes.
+/// Live setup attempts to report its outcome to the supplied webhook URL. Sandbox sends no callback.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ProfileCompletionAccepted {
     /// Human-readable message describing the accepted state.
@@ -4755,7 +5427,7 @@ pub struct ProfileCompletionAccepted {
 /// Response when a profile is already in the completed state and no further action is taken.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ProfileCompletionResult {
-    /// Current process status of the profile (e.g., "completed", "submitted", "in_progress").
+    /// An already onboarded profile returns 200 with status approved. New background work returns a separate 202 response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// Human-readable message describing the result.
@@ -4787,7 +5459,7 @@ pub struct ProfileDetail {
     /// Profile short name/abbreviation. 3–11 characters: letters, numbers, and spaces only, with at least one letter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_name: Option<String>,
-    /// Profile setup status: incomplete, pending_review, approved, rejected
+    /// Profile setup status: incomplete, processing, pending_review or approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// When the profile was created
@@ -4845,26 +5517,42 @@ pub struct ProfileDetail {
     /// Deprecated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sending_whatsapp_number_profile_id: Option<String>,
-    /// Direct SMS phone number
+    /// SMS number when available on create or update. Unset on list and detail reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sending_phone_number: Option<String>,
-    /// Direct WhatsApp phone number
+    /// WhatsApp number when available on create or update. Unset on list and detail reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whatsapp_phone_number: Option<String>,
-    /// Whether number changes are allowed during onboarding
+    /// Whether number changes are allowed during onboarding. Populated on writes only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_number_change_during_onboarding: Option<bool>,
-    /// WhatsApp Business Account ID associated with this profile.
-    /// Present whether the WABA is inherited from the organization or configured directly.
+    /// WhatsApp Business Account ID on live creation with supplied credentials. Unset on reads and updates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waba_id: Option<String>,
-    /// Billing contact for this profile. Present when billing_model is "profile" or "profile_and_organization".
+    /// Legacy field. Live profile responses leave it unset for every billing model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_contact: Option<BillingContact>,
     /// Brand associated with this profile. Null if no brand has been configured yet.
     /// Includes KYC information and TCR registration status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<BrandWithKyc>,
+}
+
+/// Profile setup status: incomplete, processing, pending_review or approved.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum ProfileDetailResponseStatus {
+    #[default]
+    #[serde(rename = "incomplete")]
+    Incomplete,
+    #[serde(rename = "processing")]
+    Processing,
+    #[serde(rename = "pending_review")]
+    PendingReview,
+    #[serde(rename = "approved")]
+    Approved,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// Profile (sender profile) response for v3 API
@@ -4885,10 +5573,10 @@ pub struct AccountProfile {
     /// Profile short name (abbreviation)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_name: Option<String>,
-    /// User's role in this profile: admin, billing, developer (inherited from organization if not explicitly set)
+    /// Reserved. The account summary leaves the role null.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// Profile setup status: incomplete, pending_review, approved, rejected
+    /// Profile setup status: incomplete, processing, pending_review or approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// When the profile was created
@@ -4947,7 +5635,15 @@ pub struct ProfilesList {
     pub pagination: Option<PaginationMeta>,
 }
 
-/// The registered address of the company behind the agent.
+/// The `PutAgentProviderKeyRequest` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PutAgentProviderKeyRequest {
+    /// The key, on PUT. Checked with the provider, sealed, never answered back.
+    #[serde(default)]
+    pub key: String,
+}
+
+/// For a new application supply street, city, state, postal_code and country. Older records may omit address fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct RcsAddress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5089,11 +5785,11 @@ pub struct AccountRcsChannel {
 /// The `RecordCallRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct RecordCallRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// start to begin recording, stop to end it
+    /// Required by the API. Set this field to `Some`.
+    /// start or stop, trimmed and matched ignoring case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
 }
@@ -5165,13 +5861,14 @@ pub type RotateWebhookSecretV3Request = MutationRequest;
 /// The `SaveAgentTemplateRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SaveAgentTemplateRequest {
-    /// The agent whose definition is saved. Its definition must be ready for deployment.
+    /// Required by the API. Set this field to `Some`.
+    /// Agent with a readable definition. Saving can proceed without deployment-specific senders, channels or provider keys.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    /// What the template is called, at most 120 characters. Left out, it is the agent's name.
+    /// What the template is called, at most 120 characters. Left out, it is the agent's name. Up to 120 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// What the template is for, at most 500 characters. Left out, it is the agent's description.
+    /// Up to 500 characters. Blank or omitted uses the first nonempty line of basics.goal, limited to 160 characters including an ellipsis. Null for an empty goal. Up to 500 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
@@ -5200,16 +5897,32 @@ pub struct MessageSendResult {
     pub template_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipients: Option<Vec<MessageRecipient>>,
+    /// UTC release time when the message was scheduled. Omitted for immediate sends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheduled_at: Option<String>,
+}
+
+/// QUEUED: the batch is accepted. A request that carried scheduled_at is QUEUED
+///             here too; each message moves to SCHEDULED once it is held, as GET /v3/messages/{id} and the
+///             message.scheduled webhook report.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum SendMessageResponseStatus {
+    #[default]
+    #[serde(rename = "QUEUED")]
+    Queued,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// The `SendMessageV3Request` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SendMessageV3Request {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// List of recipient phone numbers in E.164 format (multi-recipient fan-out)
+    /// Required by the API. Set this field to `Some`.
+    /// Recipient numbers that can be normalized to E.164. Responses can echo the input without a leading plus. The deployment's recipient limit applies (default 1,000 per request).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<Vec<String>>,
     /// Channels to broadcast on, e.g. ["whatsapp", "sms"].
@@ -5242,8 +5955,7 @@ pub struct SendMessageV3Request {
     /// GET /v3/messages and the status webhook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<HashMap<String, Vec<MessageChannelOptions>>>,
-    /// Template reference (by id or name, with optional parameters).
-    /// Optional — provide either Template or Message.
+    /// Supply exactly one of template and text. Identify a template by exactly one of id, slug or name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<TemplateRef>,
     /// Plain-text (free-form) message body. Provide either Template or this.
@@ -5273,12 +5985,40 @@ pub struct SendMessageV3Request {
     /// 2026-10-01T09:00:00+02:00 or 2026-10-01T07:00:00Z. A value without an offset is rejected
     /// (400) rather than read in the server's zone. The offset only fixes the instant: it is stored and echoed
     /// in UTC as scheduled_at. Omit to send now. Must be at least one minute ahead and at most 30 days
-    /// ahead. Accepted messages report SCHEDULED and are released for delivery at this time. Quiet hours,
+    /// ahead. The initial response is QUEUED. A held message becomes SCHEDULED and eligible for asynchronous release at that time. Quiet hours,
     /// balance and template approval are evaluated at release, not at acceptance: a message whose time
     /// falls inside a recipient's protected quiet-hours window is moved to the next allowed time and a second
     /// message.scheduled webhook reports the new scheduled_at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<String>,
+    /// Optional Sent Agent ID to hand this conversation off to. The agent must belong to your account
+    /// and must not be stopped or archived. Each recipient is enrolled with the agent asynchronously
+    /// once their message is accepted by the provider (SENT), including when a scheduled message
+    /// is released, and the agent's configured mode governs routing and wakes. Cancelled, blocked, or
+    /// failed sends (including carrier failures received before enrollment runs) are not enrolled, and
+    /// a carrier failure arriving after enrollment ends the newly created instance if no turn has started yet.
+    /// Transactional sends with agent_id do not count against the agent's spend cap or billing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+}
+
+/// The values of `SendMessageV3RequestChannelItem`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum SendMessageV3RequestChannelItem {
+    #[default]
+    #[serde(rename = "sent")]
+    Sent,
+    #[serde(rename = "sms")]
+    Sms,
+    #[serde(rename = "whatsapp")]
+    Whatsapp,
+    #[serde(rename = "rcs")]
+    Rcs,
+    #[serde(rename = "mms")]
+    Mms,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// The channels the profile sends on. Each is independently the profile's own or absent — none can be
@@ -5318,7 +6058,7 @@ pub struct ChannelsState {
     pub whatsapp: Option<WhatsappChannel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rcs: Option<RcsAgent>,
-    /// The markets this profile can send MMS in, one entry per country, or empty when none.
+    /// One entry per MMS sender. Several senders can share a country. Empty when none.
     ///
     /// Appears alongside sms rather than replacing an entry in it: the two are separate senders
     /// on the same number and a caller needs to see both — a market can be live for SMS while its MMS row is
@@ -5333,22 +6073,24 @@ pub struct ChannelsState {
     pub voice: Option<Vec<VoiceNumber>>,
 }
 
-/// Asks for an RCS agent of the profile's own, optionally with the full order form inline.
-///
-/// Two modes, distinguished by whether any field is populated:
-/// "rcs": {} — intent only. Records that the profile wants its own agent; the order form is
-/// submitted separately through POST /v3/channels/rcs once the fields are ready.
-/// "rcs": { ...fields... } — full form. All required fields must be present; the agent is
-/// created alongside the profile in one call. Omitting opt_in_screenshot_url is allowed.
+/// An empty object or an object with only null values defers setup. For a full application supply every field except hosting_region, billing_category and opt_in_screenshot_url. Supply nonblank text, a complete official address, HTTP or HTTPS URLs and at least one sample message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SenderProfileRcs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "null_as_unset",
+        skip_serializing_if = "is_unset"
+    )]
     pub description: String,
+    /// Use case after trimming, case-insensitive: VERIFICATION, NOTIFICATIONS, MARKETING, MULTI_USE.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_use_case: Option<String>,
+    /// Region after trimming, case-insensitive: us, eu.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hosting_region: Option<String>,
+    /// Billing category after trimming, case-insensitive: CONVERSATIONAL, SINGLE_MESSAGE, BASIC_MESSAGE.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_category: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5429,9 +6171,8 @@ pub struct SenderProfile {
     /// read on one shape, which is what stops them drifting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
-    /// Who pays, reported the way a create would have asked for it: { "inherit": true } for the
-    /// organization, { "inherit": false } for the profile, and fallback for the profile drawing on
-    /// both.
+    /// inherit: true for organization billing. False for both profile-only billing and
+    /// profile billing with organization fallback.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing: Option<SenderProfileBilling>,
     /// Who is notified about this profile's events: ORGANIZATION, SENDER_PROFILE, or
@@ -5444,7 +6185,7 @@ pub struct SenderProfile {
     /// Brand, campaign, and compliance documents lifted from all SMS markets to the profile root, so a
     /// caller finds everything in one place rather than walking channels.sms[n].compliance.
     /// Per-market compliance is always null in profile responses after the lift.
-    /// Absent on a list read (documents are not fetched per market for a list).
+    /// Profile lists can include brands and campaigns but omit documents.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compliance: Option<SuppliedCompliance>,
     /// The draft agent made from agent_template_id when the profile was created. Only on that answer, and
@@ -5474,11 +6215,10 @@ pub struct SenderProfile {
 /// for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SenderProfileSms {
-    /// ISO 3166-1 alpha-2 country the sender operates in, e.g. US.
+    /// Two-letter country code after trimming.
     pub country: String,
-    /// Sender type: LOCAL, MOBILE, TEN_DLC, TOLL_FREE, SHORT_CODE or
-    /// ALPHANUMERIC. 10DLC is accepted as a synonym of TEN_DLC. Availability varies
-    /// by country.
+    /// Required by the API. Set this field to `Some`.
+    /// Sender type, case-insensitive: TEN_DLC, 10DLC, LOCAL or ALPHANUMERIC. Availability depends on the market.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number_type: Option<String>,
     /// The sender's identity, where the caller chooses it rather than the carrier assigning it. Required
@@ -5487,7 +6227,7 @@ pub struct SenderProfileSms {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_value: Option<String>,
     /// The area codes to put this sender in, in your own order of preference, e.g. ["415", "628"]
-    /// for the US or ["20"] for London. Omit it and a number is claimed anywhere in the country.
+    /// for the US or ["20"] for London. An empty list is treated as absent. Blank entries are dropped.
     ///
     /// Ordered, and the order is the request. The claim tries each code in turn and stops at the
     /// first that yields a number. Nothing sorts the list and a code listed twice is refused.
@@ -5517,7 +6257,7 @@ pub struct SenderProfileSms {
     /// validated against country the same way area_codes is and may appear once, and at most one
     /// entry may leave area_code out. US TEN_DLC numbers are assigned when the campaign is
     /// approved, not at request time. Not available when the profile inherits the organization's
-    /// campaign.
+    /// campaign. The sum of all quantities must not exceed 49.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbers: Option<Vec<SmsNumberRequest>>,
 }
@@ -5545,6 +6285,7 @@ pub struct SenderProfileSms {
 /// revoked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SenderProfileWhatsapp {
+    /// Required by the API. Set this field to `Some`.
     /// WhatsApp Business Account id — one of the accounts shared into your organization. Required: the
     /// organization holds one per client, and nothing but the caller says which belongs to this profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5591,6 +6332,9 @@ pub struct ApiError {
 /// Standard error response envelope (non-generic, used for error response documentation)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SharedApiErrorResponse {
+    /// HTTP status code. Some early refusals, including profile scoping, omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<i32>,
     /// Always false for error responses
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub success: Option<bool>,
@@ -5625,8 +6369,7 @@ pub struct EmptyRequest {}
 /// The `MutationRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MutationRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
 }
@@ -5678,7 +6421,7 @@ pub struct AccountSmsChannel {
     /// Whether SMS is configured for this account
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configured: Option<bool>,
-    /// Sending phone number in E.164 format
+    /// Configured SMS number, short code or alphanumeric sender ID. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone_number: Option<String>,
 }
@@ -5699,6 +6442,9 @@ pub struct SmsNumberRequest {
 /// One number of an SMS market.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SmsNumber {
+    /// The sender row's UUID, usable in channels.sender_ids; null while the number is still owed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
     /// The number, or null while it is still to be assigned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_value: Option<String>,
@@ -5720,9 +6466,10 @@ pub struct SmsNumber {
 /// The `StartAgentInstancesRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct StartAgentInstancesRequest {
-    /// Replays return the first answer. Without one, a retry still starts nothing twice: a contact with an open instance of the agent is answered under existing.
+    /// Trimmed batch key (up to 255 characters). Blank or absent generates a new key. Reuse only for the same batch; this is separate from the HTTP Idempotency-Key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idempotency_key: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instances: Option<Vec<AgentInstanceRequest>>,
 }
@@ -5877,7 +6624,7 @@ pub struct Template {
     /// Template language code (e.g., en_US)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// Template status: DRAFT, PENDING, APPROVED, REJECTED. A template created with
+    /// Template status: DRAFT, PENDING, APPROVED, REJECTED, PAUSED, DISABLED or REVOKED. A template created with
     /// submit_for_review: false starts as DRAFT and stays there until it is submitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
@@ -5920,34 +6667,18 @@ pub struct TemplateRef {
     /// Template ID (mutually exclusive with slug and name)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// Template slug (mutually exclusive with id and name): the stable name every template on this account carries
-    /// (GET /v3/templates lists them). Compared case-insensitively.
+    /// Trimmed and lowercased. If nonblank, use up to 100 letters, digits and underscores, starting with a letter or digit. A UUID must be supplied as id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
     /// Template name (mutually exclusive with id and slug)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Template variable parameters for personalization, keyed by variable name.
-    ///
-    /// Every variable the template declares is required; GET /v3/templates/{id} lists them.
-    /// Supplying a key the template does not declare is ignored.
-    ///
-    /// Media headers. A template whose header is an image (designed in WhatsApp Manager and
-    /// imported into Sent) declares a reserved header_image key. Its value is a publicly
-    /// reachable https URL that Meta fetches at send time — Sent does not host the asset, and the
-    /// sample approved with the template is not reused. The key is derived from the header's media type,
-    /// so header_video and header_document follow the same shape when those formats ship.
-    ///
-    /// "parameters": {
-    ///   "header_image": "https://cdn.example.com/banner.jpg",
-    ///   "name": "John Doe"
-    /// }
+    /// Values by variable name. Omit or leave blank to use a configured default. Missing media slots are required only when all resolved channels are WhatsApp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<HashMap<String, String>>,
 }
 
-/// Body of a template status event. Delivered when a template's review outcome changes, so you can
-/// react without polling.
+/// Template review, category change, quality change or deletion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateEventPayload {
     /// The account the template belongs to.
@@ -5961,8 +6692,7 @@ pub struct TemplateEventPayload {
     /// The template's display name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template_name: Option<String>,
-    /// The review status the template just reached, for example APPROVED or
-    /// REJECTED.
+    /// Review outcome such as APPROVED or REJECTED, or CATEGORY_UPDATED, QUALITY_UPDATED or DELETED.
     pub status: String,
     /// The template's language code, for example en_US.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5984,7 +6714,7 @@ pub struct TemplateEventPayload {
     /// OPT_IN, OPT_OUT, HELP, or OTHER for a customer-defined keyword.
     ///
     /// Omitted for an ordinary template, so its presence is the answer to "is this an
-    /// auto-reply". Sent creates the three compliance auto-replies at signup and they go through
+    /// auto-reply". Sent creates the three compliance auto-replies at onboarding and they go through
     /// review like any other template, so their events arrive mixed in with the customer's own with
     /// nothing else to tell them apart.
     ///
@@ -5996,8 +6726,7 @@ pub struct TemplateEventPayload {
     /// clients silently.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_reply_action: Option<String>,
-    /// Why the template reached Status, when a reason was given. Populated on a
-    /// rejection.
+    /// Explanation when available, including rejection reasons and category or quality changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -6020,8 +6749,7 @@ pub type TestVoiceCallbackRequest = MutationRequest;
 /// The `TestWebhookV3Request` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TestWebhookV3Request {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     pub event_type: String,
@@ -6039,8 +6767,7 @@ pub struct WebhookTest {
 /// The `ToggleWebhookStatusV3Request` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ToggleWebhookStatusV3Request {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     pub is_active: bool,
@@ -6052,18 +6779,22 @@ pub type UpdateAgentDraftRequest = AgentSectionsRequest;
 /// The `UpdateAgentInstanceRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateAgentInstanceRequest {
-    /// What the agent is told about the contact now: a JSON object that replaces the instance's context, at most 16 KB.
+    /// Required by the API. Set this field to `Some`.
+    /// Replaces business-provided contact fields with up to 16 KiB of UTF-8 JSON. Sent preserves its own call value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<Value>,
+    /// Request a turn for an eligible open conversation. A paused agent waits for resume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake: Option<bool>,
 }
 
-/// The `UpdateAgentRequest` object.
+/// Supply at least one non-null change: name or icon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateAgentRequest {
     /// The first name the agent goes by. Never blank.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// One emoji the agent is listed with; an empty string takes it away.
+    /// One emoji the agent is listed with; an empty string takes it away. Supply a single emoji after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
@@ -6071,10 +6802,10 @@ pub struct UpdateAgentRequest {
 /// The `UpdateAgentTemplateRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateAgentTemplateRequest {
-    /// At most 120 characters; never blank.
+    /// At most 120 characters; never blank. Up to 120 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// At most 500 characters. An empty string takes it away.
+    /// At most 500 characters. An empty string takes it away. Up to 500 characters after trimming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
@@ -6082,8 +6813,7 @@ pub struct UpdateAgentTemplateRequest {
 /// The `UpdateBrandCampaignRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateBrandCampaignRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Campaign data
@@ -6093,11 +6823,10 @@ pub struct UpdateBrandCampaignRequest {
 /// The `UpdateContactRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateContactRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// Default messaging channel: "sms" or "whatsapp"
+    /// Default messaging channel, such as sms, whatsapp or rcs. The channel must be available for this contact.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_channel: Option<String>,
     /// Whether the contact has opted out of messaging. Single source of truth — opt-out is
@@ -6109,21 +6838,20 @@ pub struct UpdateContactRequest {
 /// The `UpdateProfileRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateProfileRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     /// Profile name (optional)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Profile icon URL (optional)
+    /// HTTP or HTTPS icon URL. On PATCH, an empty string clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// Profile description (optional)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Profile short name/abbreviation (optional). Must be 3–11 characters, contain only letters, numbers,
-    /// and spaces, and include at least one letter. Example: "SALES", "Mkt 2", "Support1".
+    /// Set to an empty string to clear. Omit or send null to leave unchanged. A new name must be
+    /// 3–11 ASCII letters, digits and spaces, including at least one letter. Whitespace alone is ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_name: Option<String>,
     /// Whether this profile inherits TCR brand from organization (optional)
@@ -6133,28 +6861,18 @@ pub struct UpdateProfileRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherit_tcr_campaign: Option<bool>,
     /// Billing model: profile, organization, or profile_and_organization (optional).
+    /// Switching to either profile billing model requires billing_contact.
     /// - "organization": the organization's billing details are used; no profile-level billing info needed.
-    /// - "profile": the profile is billed independently; billing_contact is required.
-    /// - "profile_and_organization": the profile is billed first with the organization as fallback; billing_contact is required.
+    /// - "profile": the profile is billed independently.
+    /// - "profile_and_organization": the profile is billed first with the organization as fallback.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_model: Option<String>,
-    /// Billing contact for this profile. Required when billing_model is "profile" or "profile_and_organization"
-    /// and no billing contact has been configured yet. Identifies who receives invoices and who is responsible for payment.
+    /// Required when switching to profile or profile_and_organization. Validated but never saved.
+    /// A request with only this field returns 400, including in sandbox.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing_contact: Option<BillingContactInfo>,
     /// Deprecated. Accepted and ignored. Sender borrowing is gone: a profile cannot send from another
-    /// profile's SMS number. Supplying this changes nothing and the request still succeeds.
-    ///
-    /// Bound rather than dropped so the property survives on the wire and in a generated client — an SDK
-    /// that assigns it keeps compiling, which is the compatibility this exists for. It is deliberately not
-    /// refused: a 400 here would break an integration that is otherwise working, and the capability it
-    /// asks for is gone either way.
-    ///
-    /// The trade-off, stated plainly. A caller asking for borrowing is told it succeeded when
-    /// nothing happened. What makes that survivable is the read: sending_phone_number_profile_id comes
-    /// back null on every profile, so a caller that checks its own write can see it did not take. Every
-    /// request that carries one is logged, so we can tell when nobody is sending it any more and the field can
-    /// go for real.
+    /// profile's SMS number. This field reads back as null. A request with only retired fields returns 400.
     ///
     /// Give the profile a sender of its own instead: POST /v3/channels/sms with the
     /// x-profile-id header naming it.
@@ -6185,10 +6903,16 @@ pub struct UpdateProfileRequest {
     /// Deprecated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherit_templates: Option<bool>,
-    /// Direct phone number for SMS sending (optional)
+    /// Direct phone number for SMS sending (optional). Replace a US sender with another US number.
+    /// With no US sender, a first non-US assignment appears in GET /v3/channels/sms
+    /// and leaves the profile's US sending_phone_number null.
+    /// An empty string alongside another supported edit releases the current US sender.
+    /// Empty input alone returns 400. Omission, null and whitespace leave the number unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sending_phone_number: Option<String>,
-    /// Direct phone number for WhatsApp sending (optional)
+    /// Direct phone number for WhatsApp sending (optional). An empty string clears it.
+    /// The profile changes after the inventory transfer succeeds. A replacement needs
+    /// its own Meta registration before it can send.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whatsapp_phone_number: Option<String>,
     /// Whether number changes are allowed during onboarding (optional)
@@ -6200,9 +6924,8 @@ pub struct UpdateProfileRequest {
     /// Once a brand has been submitted to TCR it cannot be modified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brand: Option<BrandsBrandData>,
-    /// Payment card details for this profile (optional).
-    /// Accepted when billing_model is "profile" or "profile_and_organization".
-    /// Not persisted on our servers — forwarded to the payment processor.
+    /// Deprecated. Omit this field. No card is registered or forwarded to a payment processor.
+    /// Deprecated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payment_details: Option<PaymentDetails>,
 }
@@ -6210,14 +6933,13 @@ pub struct UpdateProfileRequest {
 /// The `UpdateTemplateRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateTemplateRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// Template display name
+    /// Display name. Legacy templates reserve the sent_ prefix, ignoring leading whitespace and case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Template category: MARKETING, UTILITY, AUTHENTICATION
+    /// Template category: MARKETING, UTILITY, AUTHENTICATION When nonblank, use MARKETING, UTILITY or AUTHENTICATION.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
     /// Template language code (e.g., en_US)
@@ -6234,11 +6956,11 @@ pub struct UpdateTemplateRequest {
 /// The `UpdateUserRequest` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateUserRequest {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
-    /// User role: admin, billing, or developer (required)
+    /// Required by the API. Set this field to `Some`.
+    /// Required: admin, billing or developer. Matched ignoring case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
 }
@@ -6246,15 +6968,18 @@ pub struct UpdateUserRequest {
 /// The `UpdateWebhookV3Request` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct UpdateWebhookV3Request {
-    /// Sandbox flag - when true, the operation is simulated without side effects
-    /// Useful for testing integrations without actual execution
+    /// Set to true to simulate this change. Validation can read live data. Rate limits and replay handling still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
     pub display_name: String,
+    /// Required by the API. Set this field to `Some`.
+    /// Supply an absolute HTTP or HTTPS URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint_url: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_types: Option<Vec<String>>,
+    /// Keys must be recognized customer event parents. Values are subtype lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_filters: Option<HashMap<String, Vec<String>>>,
     /// Accepted and ignored. A version 1 webhook keeps the sender profile selection and the copies it already
@@ -6270,6 +6995,29 @@ pub struct UpdateWebhookV3Request {
     /// agent's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_inheritable: Option<bool>,
+}
+
+/// The values of `UpdateWebhookV3RequestEventTypesItem`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum UpdateWebhookV3RequestEventTypesItem {
+    #[default]
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "call")]
+    Call,
+    #[serde(rename = "channel")]
+    Channel,
+    #[serde(rename = "contact")]
+    Contact,
+    #[serde(rename = "link")]
+    Link,
+    #[serde(rename = "message")]
+    Message,
+    #[serde(rename = "templates")]
+    Templates,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// The same shape as `EmptyRequest`.
@@ -6291,7 +7039,7 @@ pub struct UserResponse {
     /// User full name
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// User role in the organization: admin, billing, developer
+    /// Account role: admin, billing, developer or owner. Only the user list includes the owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     /// User status: active, invited, suspended, rejected
@@ -6323,8 +7071,7 @@ pub struct UsersList {
     pub pagination: Option<PaginationMeta>,
 }
 
-/// A voice agent as stored: what was written with every default filled in, plus the signing secret the one
-/// time it is shown (on create, and on rotate). The one shape every read of an agent answers with, on
+/// A voice agent with defaults filled in and its signing secret on create only. Shared by
 /// /v3/voice/agents and on the admin API the dashboard uses, so the two cannot drift.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct VoiceAgent {
@@ -6358,7 +7105,7 @@ pub struct VoiceAgent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcripts: Option<VoiceAgentTranscripts>,
     /// The whsec_ secret the gateway signs its handshake to websocket_url with. Present on
-    /// create and after a rotate-secret; absent on every other read. Store it now.
+    /// create, null on reads and updates. Rotation returns the new secret in a separate response. Store it immediately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_secret: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6421,7 +7168,8 @@ pub struct VoiceCallbackTest {
     /// The call id the test question carried. It does not exist anywhere else and cannot be looked up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_id: Option<String>,
-    /// What your endpoint received. Null when the callback URL was refused before anything was sent.
+    /// Prepared request. Null if initial URL validation fails. A connection_failed result can include
+    /// a request that never reached your endpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<VoiceCallbackTestRequestInfo>,
     /// What your endpoint answered. Null when no response arrived.
@@ -6476,6 +7224,9 @@ pub struct VoiceCatalogueVoice {
 /// The `VoiceNumberCreated` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct VoiceNumberCreated {
+    /// The voice sender's UUID, usable in agent channels.sender_ids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
     /// The number, in E.164.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
@@ -6497,7 +7248,8 @@ pub struct VoiceNumberCreated {
     /// follow your app. Null when no agent answers the number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    /// Who answers calls to this number: agent, the voice agent in agent_id;
+    /// Configured destination, retained even while inactive. Check status first: only ACTIVE numbers
+    /// route calls. agent routes to the voice agent in agent_id;
     /// agent_pending, that agent once the number has finished moving to it, with calls possibly
     /// unanswered until then; callback, your callback_url; or none, in which case calls
     /// to it are declined.
@@ -6517,6 +7269,9 @@ pub struct VoiceNumberCreated {
 /// One number the profile carries phone calls on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct VoiceNumber {
+    /// The voice sender's UUID, usable in agent channels.sender_ids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
     /// The number, in E.164.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
@@ -6538,7 +7293,8 @@ pub struct VoiceNumber {
     /// follow your app. Null when no agent answers the number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    /// Who answers calls to this number: agent, the voice agent in agent_id;
+    /// Configured destination, retained even while inactive. Check status first: only ACTIVE numbers
+    /// route calls. agent routes to the voice agent in agent_id;
     /// agent_pending, that agent once the number has finished moving to it, with calls possibly
     /// unanswered until then; callback, your callback_url; or none, in which case calls
     /// to it are declined.
@@ -6609,7 +7365,7 @@ pub struct VoiceAgentLimitsSpec {
     /// The longest a call may last, 60 to 14,400 seconds. Default 3,600.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_call_seconds: Option<i32>,
-    /// How many calls the agent may have going at once, from 1. Default 10.
+    /// Maximum: the lower of the account and server caps, at least one. Defaults to 10 or that maximum if smaller. PATCH can retain an existing value above a reduced cap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_concurrent_calls: Option<i32>,
     /// ISO 3166-1 alpha-2 codes of the countries the agent may call or transfer to. Omit it to allow every country. Stored now, applied when the agent places calls.
@@ -6629,9 +7385,11 @@ pub struct VoiceAgentParty {
 /// The `VoiceAgentPartySpec` object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct VoiceAgentPartySpec {
+    /// Required by the API. Set this field to `Some`.
     /// number, user or agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// Required by the API. Set this field to `Some`.
     /// The E.164 number, the app user's identity, or the agent id (agent_…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
@@ -6700,9 +7458,12 @@ pub struct AgentEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<AgentEventPayload>,
 }
@@ -6725,9 +7486,12 @@ pub struct CallEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<CallEventPayload>,
 }
@@ -6750,9 +7514,12 @@ pub struct ChannelEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<ChannelEventPayload>,
 }
@@ -6775,9 +7542,12 @@ pub struct ContactEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<ContactEventPayload>,
 }
@@ -6800,9 +7570,12 @@ pub struct InboundMessageEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<InboundMessageEventPayload>,
 }
@@ -6825,9 +7598,12 @@ pub struct LinkEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<LinkEventPayload>,
 }
@@ -6850,9 +7626,12 @@ pub struct MessageEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<MessageEventPayload>,
 }
@@ -6875,9 +7654,12 @@ pub struct TemplateEvent {
     /// the latter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
-    /// The event-specific body.
+    /// Groups every delivery that came from one action, so a subscriber can batch without the feed
+    /// having to send an aggregate event that averages several states. Omitted on families that do
+    /// not set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The event-specific body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<TemplateEventPayload>,
 }
@@ -6918,7 +7700,7 @@ pub struct WebhookDelivery {
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_type: Option<String>,
-    /// The exact event body that was delivered, or attempted, for this record. One of the six
+    /// The original event body, or null when the delivery provider no longer has it. One of the eight
     /// webhook envelopes:
     ///
     /// message — an outbound message changed status.
@@ -6928,14 +7710,16 @@ pub struct WebhookDelivery {
     /// contact — a consent signal: opt-in, opt-out or help.
     /// link — a tracked short link was clicked or a hosted file downloaded, or one
     ///   expired or was revoked.
+    /// call — a phone call changed state or a recording became available.
+    /// agent — a Sent agent changed status, performed an activity, or awaits a
+    ///   decision.
     ///
     /// Read field and event to tell which, the same way your endpoint does.
     /// The two message envelopes are the reason that is two fields and not one: they share
     /// a field and differ by event.
     ///
-    /// Treat the list as open. It has grown twice — channel and then link —
-    /// and a handler that rejects an envelope it does not recognise will break on the next
-    /// addition rather than ignore it.
+    /// Treat the list as open. New families are added over time, and a handler that rejects an
+    /// envelope it does not recognise will break on the next addition rather than ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_data: Option<WebhookEventV3ResponseEventData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6956,7 +7740,7 @@ pub struct WebhookDelivery {
     pub processing_completed_at: Option<String>,
 }
 
-/// The exact event body that was delivered, or attempted, for this record. One of the six
+/// The original event body, or null when the delivery provider no longer has it. One of the eight
 /// webhook envelopes:
 ///
 /// message — an outbound message changed status.
@@ -6966,14 +7750,16 @@ pub struct WebhookDelivery {
 /// contact — a consent signal: opt-in, opt-out or help.
 /// link — a tracked short link was clicked or a hosted file downloaded, or one
 ///   expired or was revoked.
+/// call — a phone call changed state or a recording became available.
+/// agent — a Sent agent changed status, performed an activity, or awaits a
+///   decision.
 ///
 /// Read field and event to tell which, the same way your endpoint does.
 /// The two message envelopes are the reason that is two fields and not one: they share
 /// a field and differ by event.
 ///
-/// Treat the list as open. It has grown twice — channel and then link —
-/// and a handler that rejects an envelope it does not recognise will break on the next
-/// addition rather than ignore it.
+/// Treat the list as open. New families are added over time, and a handler that rejects an
+/// envelope it does not recognise will break on the next addition rather than ignore it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum WebhookEventV3ResponseEventData {
@@ -7012,8 +7798,32 @@ pub struct WebhookEventsList {
 pub struct WebhookSenderProfileConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_types: Option<Vec<String>>,
+    /// Keys must be recognized customer event parents. Values are subtype lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_filters: Option<HashMap<String, Vec<String>>>,
+}
+
+/// The values of `WebhookSenderProfileV3ConfigEventTypesItem`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum WebhookSenderProfileV3ConfigEventTypesItem {
+    #[default]
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "call")]
+    Call,
+    #[serde(rename = "channel")]
+    Channel,
+    #[serde(rename = "contact")]
+    Contact,
+    #[serde(rename = "link")]
+    Link,
+    #[serde(rename = "message")]
+    Message,
+    #[serde(rename = "templates")]
+    Templates,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// The `WebhookResponse` object.
@@ -7021,8 +7831,8 @@ pub struct WebhookSenderProfileConfig {
 pub struct WebhookResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// Which customer owns this — the key's own, or the profile named in x-profile-id. Says whose
-    /// resource this is, which the resource's own id does not.
+    /// Customer that owns the webhook. An inherited webhook belongs to the organization,
+    /// even when a sender profile reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7048,7 +7858,7 @@ pub struct WebhookResponse {
     /// The Sent agent whose events alone this webhook receives; absent on a webhook of the whole account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    /// Always 2: Svix delivers the webhook.
+    /// Always 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_version: Option<i64>,
     /// Always null: a webhook's deliveries are in its events (GET /v3/webhooks/{id}/events).
@@ -7079,7 +7889,7 @@ pub struct WebhooksList {
 }
 
 /// Direct WhatsApp Business Account credentials for a profile.
-/// Use this when the profile should have its own WhatsApp Business Account instead of inheriting from the organization.
+/// An omitted account leaves WhatsApp unconfigured; it is never inherited.
 /// Credentials must be obtained from Meta Business Manager by creating a System User with
 /// whatsapp_business_messaging and whatsapp_business_management scopes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -7112,21 +7922,20 @@ pub struct AccountWhatsappChannel {
     pub business_name: Option<String>,
 }
 
-/// The profile's WhatsApp account. Its status is Meta's verification state.
+/// Local WhatsApp status. An active row is ACTIVE. Otherwise, a missing account or
+///             phone number ID means ACTION_NEEDED, and having both means PROVISIONING.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct WhatsappChannel {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waba_id: Option<String>,
     /// The Meta phone-number id the profile sends from, or null when the account is connected but no number
-    /// has been named yet — which is what a provisioning status means here.
+    /// has been named yet. Select a number to resolve ACTION_NEEDED.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone_number_id: Option<String>,
-    /// Derived, not echoed. The request no longer accepts this — it is read off the organization's
-    /// shared-account listing at connect time and reported back so a caller can see which partnership the
-    /// account actually arrived through.
+    /// The organization's recorded solution for a shared account. Null for its own account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solution_id: Option<String>,
-    /// Derived from the organization's shared-account listing, like SolutionId.
+    /// Owner business from the organization's shared-account listing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_business_id: Option<String>,
     /// Read-only. Never carries a token — the row holds that and it is not returned. ACTION_NEEDED when
@@ -7153,10 +7962,10 @@ pub enum WhatsappChannelStateStatus {
     Provisioning,
     #[serde(rename = "ACTION_NEEDED")]
     ActionNeeded,
-    #[serde(rename = "PENDING_REVIEW")]
-    PendingReview,
     #[serde(rename = "ACTIVE")]
     Active,
+    #[serde(rename = "PENDING_REVIEW")]
+    PendingReview,
     #[serde(rename = "INACTIVE")]
     Inactive,
     /// A value this version does not list; Sent may add values.

@@ -191,16 +191,16 @@ pub struct CallsListParams {
     /// Number of items per page
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page_size: Option<i32>,
-    /// Optional direction filter: outbound for calls placed from your app, inbound for calls to one of your numbers
+    /// Filter by direction: outbound, inbound. Trimmed and matched ignoring case.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<String>,
-    /// Optional status filter: initiated, ringing, answered, completed, failed, no_answer or rejected
+    /// Filter by status: INITIATED, RINGING, ANSWERED, COMPLETED, FAILED, NO_ANSWER, REJECTED. Trimmed and matched ignoring case.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// Optional filter on the number that owns the call, one of your voice-enabled numbers in E.164 format
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
-    /// Optional mode filter: inapp for calls routed by your number's callback URL, agent for calls one of your voice agents answered
+    /// Filter by mode: inapp, agent. Trimmed and matched ignoring case.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     /// Optional filter on the voice agent that answered the call, such as agent_9f2ab000-0000-4000-8000-000000000001
@@ -232,7 +232,7 @@ pub struct Participants<'a> {
 impl<'a> Participants<'a> {
     /// Add a participant to a call
     ///
-    /// Dials one of your app users or a phone number into a call that is in a conference room, and answers with the participant's own call record. The participant is a call of their own: it has its own id, can be looked up and hung up, and is billed and reported through call.completed and call.failed like any other call. Every participant needs a payment method on file and a positive balance. A phone participant is called from caller_id, which must be one of your numbers, or from the call's owning number when omitted, and needs a destination you may call. Only a call your answer connected to a conference can take participants: a call connected to a user or a number answers 409.
+    /// Dials one of your app users or a phone number into a call that is in a conference room, and answers with the participant's own call record. Use `DELETE /v3/voice/calls/{id}/participants/{participantId}` to remove an app user. Hangup returns 409 for a participant without a phone leg. Every participant needs a payment method on file and a positive balance. A phone participant is called from caller_id, which must be one of your numbers, or from the call's owning number when omitted, and needs a destination you may call. Only a call your answer connected to a conference can take participants: a call connected to a user or a number answers 409.
     ///
     /// `POST /v3/voice/calls/{id}/participants`
     /// # Errors
@@ -352,7 +352,7 @@ pub struct Tokens<'a> {
 impl<'a> Tokens<'a> {
     /// Create a voice token
     ///
-    /// Mints a short-lived token for one of your app users. Call this from your backend and return the token to your app, which passes it to the voice client SDK to register. The identity is bound to the given number, or to your default app-call number when omitted, and calls placed by that identity are routed through the bound number. Minting again re-binds the identity, so an identity can move between numbers.
+    /// Mints a short-lived token for one of your app users. Call this from your backend and return the token to your app, which passes it to the voice client SDK to register. The identity is bound to the given number, or to your default app-call number when omitted, and calls placed by that identity are routed through the bound number. Minting again re-binds the identity, so an identity can move between numbers. Live tokens are never stored for replay. A retry can mint a new token. Sandbox responses can be replayed.
     ///
     /// `POST /v3/voice/tokens`
     /// # Errors

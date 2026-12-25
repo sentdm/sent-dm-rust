@@ -49,7 +49,7 @@ impl<'a> Agents<'a> {
 
     /// Get an agent's usage
     ///
-    /// What the agent's own turns used and cost from from until before to (either left out is open): turns, requests (model calls), input_tokens, output_tokens and cost_usd, a decimal string in US dollars. What Sent's Composer costs is Sent's and not counted.
+    /// Runtime spend (`scope: "runtime"`) from `from` until before `to` (either left out is open): turns, requests (model calls), input_tokens, output_tokens, and `cost_usd` (serialized as a 6-decimal USD string for exact precision), plus a sibling `composer` object (`requests`, `input_tokens`, `output_tokens`, `cost_usd`) reporting authoring spend attributed to this agent.
     ///
     /// `GET /v3/agents/{id}/usage`
     /// # Errors
@@ -117,7 +117,7 @@ impl<'a> Agents<'a> {
 
     /// List the Composer's messages
     ///
-    /// The Composer's conversation on the agent, oldest first, after after_seq (0: from the first). Each message has its seq and role (user or assistant) and one of: text, tool_call (a change it made, or a read of the account), question (one it asked) or progress (what it was doing). last_seq is where to read on from.
+    /// Use [`Self::list_composer_messages_with_options`] for the full GET contract.
     ///
     /// `GET /v3/agents/{id}/composer/messages`
     /// # Errors
@@ -126,6 +126,28 @@ impl<'a> Agents<'a> {
         &self,
         id: &str,
         params: &AgentsListComposerMessagesParams,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/composer/messages", crate::client::encode(id)),
+                params,
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List the Composer's messages
+    ///
+    /// The Composer's conversation on the agent, oldest first, in `items[]` after `after_seq` (0: from the first; `afterSeq` accepted as an alias). Page forward with last_seq or back with before_seq (exclusive), limit 1–200, default 50. Returns messages and questions by default; include_internal=true also includes tool_call and progress frames.
+    ///
+    /// `GET /v3/agents/{id}/composer/messages`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_composer_messages_with_options(
+        &self,
+        id: &str,
+        params: &AgentsListComposerMessagesWithOptionsParams,
     ) -> Result<Value> {
         self.client
             .send(
@@ -161,7 +183,7 @@ impl<'a> Agents<'a> {
 
     /// Retry the Composer's failed turn
     ///
-    /// Runs the Composer again on the same conversation after a failed turn. 409 when nothing failed.
+    /// Runs the Composer again on the same conversation after a failed turn. 409 CONFLICT_025 when nothing failed.
     ///
     /// `POST /v3/agents/{id}/composer/retry`
     /// # Errors
@@ -286,7 +308,7 @@ impl<'a> Agents<'a> {
 
     /// Read an MCP server's tools again
     ///
-    /// Asks the server for its tools again and answers it as it stands.
+    /// Checks the server's tools. A busy connection pool can return the stored result without a check. A check may renew OAuth or clear a rejected credential, including an API key. Check the returned sign-in status.
     ///
     /// `POST /v3/agents/{id}/mcp-servers/{serverId}/refresh`
     /// # Errors
@@ -384,7 +406,7 @@ impl<'a> Agents<'a> {
         &self,
         id: &str,
         provider: &str,
-        request: &AgentProviderKeyRequest,
+        request: &PutAgentProviderKeyRequest,
     ) -> Result<Value> {
         self.client
             .send(
@@ -400,6 +422,18 @@ impl<'a> Agents<'a> {
             .await
     }
 
+    /// Same as [`Self::remove_provider_key`]. The last argument is ignored.
+    /// # Errors
+    /// Returns the same errors as [`Self::remove_provider_key`].
+    pub async fn delete_provider_key(
+        &self,
+        id: &str,
+        provider: &str,
+        _request: &AgentProviderKeyRequest,
+    ) -> Result<Value> {
+        self.remove_provider_key(id, provider).await
+    }
+
     /// Remove an agent's own key for a provider
     ///
     /// A model still picked on that key cannot run until a key is set again or another model is picked.
@@ -407,12 +441,7 @@ impl<'a> Agents<'a> {
     /// `DELETE /v3/agents/{id}/provider-keys/{provider}`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn delete_provider_key(
-        &self,
-        id: &str,
-        provider: &str,
-        request: &AgentProviderKeyRequest,
-    ) -> Result<Value> {
+    pub async fn remove_provider_key(&self, id: &str, provider: &str) -> Result<Value> {
         self.client
             .send(
                 Method::DELETE,
@@ -422,7 +451,7 @@ impl<'a> Agents<'a> {
                     crate::client::encode(provider)
                 ),
                 &NoQuery {},
-                Some(request),
+                None::<&()>,
             )
             .await
     }
@@ -475,7 +504,7 @@ impl<'a> Agents<'a> {
 
     /// List the voices an agent's key can use
     ///
-    /// The provider's voices the agent's own key can use for its calls.
+    /// Returns a fixed list of Google voices. Requires a saved key (404 if absent). Other providers with a saved key return 422.
     ///
     /// `GET /v3/agents/{id}/provider-keys/{provider}/voices`
     /// # Errors
@@ -497,7 +526,7 @@ impl<'a> Agents<'a> {
 
     /// List an agent's decisions
     ///
-    /// The decisions the agent waited on under Wait for confirmation, newest first. Filter with ?status=pending, confirmed, rejected or expired. Each decision says what waits and with what: tool is plan for the agent's own decision to message or to call the contact, which waits before anything is written, and arguments is then what it decided (action: to_message or to_call) and its reasoning. For any other tool, arguments is what the tool would be called with, by name (the body of the template it would create): null for a decision made before arguments were kept, and {"truncated": true} when they were too large to keep.
+    /// Use [`Self::list_decisions_with_options`] for the full GET contract.
     ///
     /// `GET /v3/agents/{id}/decisions`
     /// # Errors
@@ -506,6 +535,28 @@ impl<'a> Agents<'a> {
         &self,
         id: &str,
         params: &AgentsListDecisionsParams,
+    ) -> Result<Value> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/decisions", crate::client::encode(id)),
+                params,
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List an agent's decisions
+    ///
+    /// The decisions the agent waited on under Wait for confirmation, newest first. Filter with ?status=pending, confirmed, rejected or expired. Page with cursor and limit (1 to 200) and filter by instance_id. Each decision says what waits and with what: tool is plan for the agent's own decision to message or to call the contact, which waits before anything is written, and arguments is then what it decided (action: to_message or to_call) and its reasoning. For any other tool, arguments is what the tool would be called with, by name (the body of the template it would create): null for a decision made before arguments were kept, and {"truncated": true} when they were too large to keep.
+    ///
+    /// `GET /v3/agents/{id}/decisions`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_decisions_with_options(
+        &self,
+        id: &str,
+        params: &AgentsListDecisionsWithOptionsParams,
     ) -> Result<Value> {
         self.client
             .send(
@@ -586,7 +637,7 @@ impl<'a> Agents<'a> {
 
     /// Change an agent's draft
     ///
-    /// Only the sections and fields sent change: an object changes only the fields it names, and a list replaces the list. channels.sender_ids must be the context's own senders; channels.types is named from them. label is what the next version will be called. A live agent keeps running the version it has until the draft is deployed (POST /v3/agents/{id}/deploy). 409 while the Composer is writing the draft. What the draft still lacks is in GET /v3/agents/{id}/readiness.
+    /// Lists replace their previous contents. Partial object edits keep omitted fields. Sending both orchestrator provider and model replaces the pick, including its key source. A new fallback replaces the whole party. Changing voice provider or model resets the selected voice unless you supply it. channels.sender_ids must be the context's own senders; channels.types is derived from bound senders and Voice configuration (echoing matching or empty types is accepted, while sending differing values returns 422). label is what the next version will be called. A live agent keeps running the version it has until the draft is deployed (POST /v3/agents/{id}/deploy). 409 while the Composer is writing the draft. What the draft still lacks is in GET /v3/agents/{id}/readiness.
     ///
     /// `PATCH /v3/agents/{id}/draft`
     /// # Errors
@@ -604,7 +655,7 @@ impl<'a> Agents<'a> {
 
     /// Check whether an agent's draft can be deployed
     ///
-    /// ready is true when nothing blocks a deploy. errors are what the draft still lacks, by field. warnings block nothing but should be known: a number the agent was given that a call would not reach it on, and why. account_items are what the account still needs before it can run agents (kyc, billing_card, billing_auto_charge), each with whose it is to do and where; null when it could not be checked.
+    /// ready is true when nothing blocks a deploy. errors are what the draft still lacks, by field. warnings block nothing but should be known: a number the agent was given that a call would not reach it on, or CHANNEL_COMPLIANCE_PENDING for inactive senders, missing US SMS setup or incomplete 10DLC review. When on-demand templates are off, SMS, WhatsApp and RCS can report TEMPLATES_REQUIRED_FOR_CHANNEL if there is no approved template. account_items are what the account still needs before it can run agents (kyc, billing_card, billing_auto_charge), each with whose it is to do and where; null when it could not be checked.
     ///
     /// `GET /v3/agents/{id}/readiness`
     /// # Errors
@@ -622,7 +673,7 @@ impl<'a> Agents<'a> {
 
     /// Deploy an agent
     ///
-    /// Makes the draft the next version and the version that runs, and keeps the one before in GET /v3/agents/{id}/versions. A draft agent goes live, a paused one is resumed, and a live one runs the new version from each conversation's next turn. label names the version in place of draft.label. With save_as_template the draft is also saved as an agent template; a deploy that fails takes it back. 409 for a stopped or archived agent, while the Composer is writing the draft, or when the draft is the version that runs; 422 with what the draft still lacks; 403 BUSINESS_034 while the account is not ready to run agents.
+    /// Makes the draft the next version and the version that runs, and keeps the one before in GET /v3/agents/{id}/versions. A draft agent goes live, a paused one is resumed, and a live one runs the new version from each conversation's next turn. label names the version in place of draft.label. With save_as_template, a missing definition can return 409 VALIDATION_001. Reaching the spend cap can block deployment or resume with 409 CONFLICT_023. 409 CONFLICT_025 for a stopped or archived agent or when the draft is already live, 409 COMPOSER_BUSY while the Composer is writing the draft; 422 with what the draft still lacks; 403 BUSINESS_034 while the account is not ready to run agents.
     ///
     /// `POST /v3/agents/{id}/deploy`
     /// # Errors
@@ -638,9 +689,49 @@ impl<'a> Agents<'a> {
             .await
     }
 
+    /// Get an agent's spend guardrails
+    ///
+    /// Returns the agent's overall and per-contact spend caps together with its current 3-layer spend (Runtime, AI models, Carrier).
+    ///
+    /// `GET /v3/agents/{id}/guardrails`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_guardrails(&self, id: &str) -> Result<AgentsAgentGuardrailsView> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/guardrails", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Update an agent's spend guardrails
+    ///
+    /// Changes the overall or per-contact spending limit without creating a version. Use a positive USD amount with up to two decimal places or null to remove a cap. The overall period is `monthly` or `total`. At or above the cap Sent attempts to pause a live agent with `pause_reason: spend_cap`. If `degraded` is true the caps were saved but a failed refresh can show zero spend.
+    ///
+    /// `PATCH /v3/agents/{id}/guardrails`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn update_guardrails(
+        &self,
+        id: &str,
+        request: &AgentsPatchAgentGuardrailsRequest,
+    ) -> Result<AgentsAgentGuardrailsView> {
+        self.client
+            .send(
+                Method::PATCH,
+                &format!("/v3/agents/{}/guardrails", crate::client::encode(id)),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
     /// List an agent's instances
     ///
-    /// One instance per contact, with state and outcome. Filter with ?state= and page with ?cursor= and ?limit= (1 to 200).
+    /// Lists conversations with state and outcome. A contact can have multiple ended conversations and at most one open instance of this agent. Filter by state and pass the previous page's next_cursor unchanged as cursor. Limit defaults to 50 (1–200).
     ///
     /// `GET /v3/agents/{id}/instances`
     /// # Errors
@@ -662,7 +753,7 @@ impl<'a> Agents<'a> {
 
     /// Start instances of an agent
     ///
-    /// Gives the agent contacts to work: one instance per contact, up to 1000 in a call. Name each contact by phone_number (E.164; the profile's contact with that number is used, or made) or by contact_id (a contact POST /v3/contacts made). context is a JSON object of your own fields (name, appointment, order) and is what the agent is told about the contact; change it later with PATCH /v3/agents/{id}/instances/{instanceId}. A live agent starts on them at once; a draft or paused agent holds them until it goes live. A contact that already has an open instance of this agent is answered under existing. Replays with the same idempotency_key return the first answer.
+    /// Gives the agent contacts to work: one instance per contact, up to 1000 in a call. Name each contact by phone_number (E.164; the profile's contact with that number is used, or made) or by contact_id (a contact POST /v3/contacts made). context is a JSON object of your own fields (name, appointment, order) and is what the agent is told about the contact; change it later with PATCH /v3/agents/{id}/instances/{instanceId}. A live agent starts on them at once; a draft or paused agent holds them until it goes live. A contact that already has an open instance of this agent is answered under existing. The `call` context key is reserved. A batch `idempotency_key` replays the original contact and instance IDs. Phone numbers come from the profile's contacts and can be empty if a contact is no longer available. Use a new batch key for new work. The HTTP `Idempotency-Key` header separately checks request bytes.
     ///
     /// `POST /v3/agents/{id}/instances`
     /// # Errors
@@ -724,7 +815,7 @@ impl<'a> Agents<'a> {
 
     /// Update an instance's context
     ///
-    /// Replaces the instance's context, what the agent is told about the contact, with a JSON object of your own fields (at most 16 KB). The agent is told the new context on its next turn with the contact. Answers the instance.
+    /// Replaces the instance's context, what the agent is told about the contact, with a JSON object of your own fields (at most 16 KB). The `call` key is reserved and preserved by Sent. The next turn reads the new context. With `wake: true`, an eligible open conversation on a live or paused agent can queue a turn. A paused agent waits for resume, and a conversation awaiting or retrying its first turn can miss the wake. Sent can retry the update without wake if the service rejects that option. Success confirms the context was saved.
     ///
     /// `PATCH /v3/agents/{id}/instances/{instanceId}`
     /// # Errors
@@ -818,7 +909,7 @@ impl<'a> Agents<'a> {
 
     /// Save an agent as a template
     ///
-    /// Saves the agent's definition as an agent template of the calling context, without deploying it: an organization key's is the organization's, offered to every sender profile. The definition must be ready for deployment: 422 with what it still lacks, 409 while Sent is still writing it. The template keeps the type of agent (goal, mode, decisions, channels, models, skills, webhooks, lifetime, guardrails) and leaves out what is the one agent's own: its name, its Sent Numbers and its MCP servers. A sender profile's template is its own; an organization's is offered to each of its sender profiles. To deploy and save in one call, use POST /v3/agents/{id}/deploy with save_as_template.
+    /// Saves a reusable definition without deploying. Missing senders, channels or provider keys alone do not prevent saving. An unreadable definition returns 409 VALIDATION_001. Other missing requirements can return 422. The template keeps the type of agent (goal, mode, decisions, channels, models, skills, webhooks, lifetime, guardrails) and leaves out what is the one agent's own: its name, its Sent Numbers and its MCP servers. A sender profile's template is its own; an organization's is offered to each of its sender profiles. To deploy and save in one call, use POST /v3/agents/{id}/deploy with save_as_template.
     ///
     /// `POST /v3/agents/templates`
     /// # Errors
@@ -915,7 +1006,7 @@ impl<'a> Agents<'a> {
 
     /// Resume an agent
     ///
-    /// Makes a paused agent live again on the version it had; a deploy resumes it on its draft. Refused with 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge).
+    /// Makes a paused agent live again on the version it had; a deploy resumes it on its draft. Refused with 403 BUSINESS_034 while the account is not ready to run agents (KYC, a card on file, auto-charge), or 409 CONFLICT_023 at the spend cap.
     ///
     /// `POST /v3/agents/{id}/resume`
     /// # Errors
@@ -969,7 +1060,7 @@ impl<'a> Agents<'a> {
 
     /// Create an agent
     ///
-    /// Creates a draft agent on the calling context (a sender profile, or an organization key for an organization that carries senders of its own), one of three ways. With a goal, Sent's Composer writes the draft from it and from the account: the answer's composer says where that stands (working, waiting on a question, blocked, done); sections sent beside the goal are kept as they were sent, and catalog_template_id records which of Sent's catalog templates the goal came from. With template_id, the draft is that agent template's (GET /v3/agents/templates), and only name and icon are taken beside it. Without either, the sections are the draft and name is required. channels.sender_ids must be the context's own senders. provider_keys are the agent's own keys for the models picked with key_source agent. Deploy it with POST /v3/agents/{id}/deploy.
+    /// Creates a draft agent on the calling context (a sender profile, or an organization key for an organization that carries senders of its own), one of three ways. With a goal, Sent's Composer writes the draft from it and from the account: the answer's composer says where that stands (working, waiting on a question, blocked, done); sections sent beside the goal are kept as they were sent, and catalog_template_id records which of Sent's catalog templates the goal came from. With template_id, the draft starts from that agent template (GET /v3/agents/templates), and optional name, icon, basics, channels, models, skills, limits, connected_mcp_servers, label, and provider_keys overrides are merged atomically on create. Template overrides keep the existing orchestrator key_source and fallback fields you omit. Without either, the sections are the draft and name is required. channels.sender_ids must be the context's own senders; channels.types is derived from bound senders and Voice configuration (echoing matching or empty types is accepted, while sending differing values returns 422). provider_keys are the agent's own keys for the models picked with key_source agent. Deploy it with POST /v3/agents/{id}/deploy.
     ///
     /// `POST /v3/agents`
     /// # Errors
@@ -982,7 +1073,7 @@ impl<'a> Agents<'a> {
 
     /// List agents
     ///
-    /// Every agent of the calling sender profile, or of every profile for an organization key, oldest first: each with its status, origin, the line it is listed by (goal_preview, its goal's first line), its channels and senders, the version that runs, and its conversations counted by state (pending, active, waiting, ended and total). GET /v3/agents/{id} reads one whole.
+    /// The calling account's own agents (the sender profile's own, or the organization's own when called with an organization key without x-profile-id), oldest first: each with its status, origin, the line it is listed by (goal_preview, its goal's first line), its channels and senders, the version that runs, and its conversations counted by state (pending, active, waiting, ended and total). GET /v3/agents/{id} reads one whole.
     ///
     /// `GET /v3/agents`
     /// # Errors
@@ -995,7 +1086,7 @@ impl<'a> Agents<'a> {
 
     /// Delete an agent
     ///
-    /// Deletes a draft, stopped or archived agent. A live or paused agent answers 409: stop it first. Its model keys, MCP servers, reply routes and its own webhooks go; its history, usage and messages stay.
+    /// Use [`Self::delete_with_details`] for the full DELETE contract.
     ///
     /// `DELETE /v3/agents/{id}`
     /// # Errors
@@ -1003,6 +1094,24 @@ impl<'a> Agents<'a> {
     pub async fn delete(&self, id: &str) -> Result<()> {
         self.client
             .send_empty(
+                Method::DELETE,
+                &format!("/v3/agents/{}", crate::client::encode(id)),
+                &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// Delete an agent
+    ///
+    /// Deletes a draft, stopped or archived agent. A live or paused agent answers 409 CONFLICT_025: stop it first. Manually bound voice numbers also block deletion (409). Unbind them through `PATCH /v3/channels/voice/{number}` first. Removes model keys, MCP servers and reply routes, retaining history, usage and messages. Webhook cleanup is best effort. `cascade_deleted_webhook_ids` lists those successfully removed. If `webhook_cleanup_incomplete` is true, the agent is gone but webhooks may remain. Check the profile's webhook list.
+    ///
+    /// `DELETE /v3/agents/{id}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn delete_with_details(&self, id: &str) -> Result<DeleteAgentResponse> {
+        self.client
+            .send(
                 Method::DELETE,
                 &format!("/v3/agents/{}", crate::client::encode(id)),
                 &NoQuery {},
@@ -1047,9 +1156,22 @@ impl<'a> Agents<'a> {
             .await
     }
 
+    /// List deployable agent models
+    ///
+    /// Lists orchestrator and voice models on Sent's managed key and the voices for each model. The catalog omits OpenRouter models, including ones that can be deployed when a managed key and pricing policy allow them.
+    ///
+    /// `GET /v3/agents/models`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_models(&self) -> Result<AgentModelsCatalogResponse> {
+        self.client
+            .send(Method::GET, "/v3/agents/models", &NoQuery {}, None::<&()>)
+            .await
+    }
+
     /// List an agent's versions
     ///
-    /// The agent's versions, the newest first: each with its number, its label, when it was made and whether it is the one the agent runs. An agent that was never deployed has none.
+    /// Use [`Self::list_versions_with_options`] for the full GET contract.
     ///
     /// `GET /v3/agents/{id}/versions`
     /// # Errors
@@ -1060,6 +1182,28 @@ impl<'a> Agents<'a> {
                 Method::GET,
                 &format!("/v3/agents/{}/versions", crate::client::encode(id)),
                 &NoQuery {},
+                None::<&()>,
+            )
+            .await
+    }
+
+    /// List an agent's versions
+    ///
+    /// The agent's versions, the newest first: each with its number, its label, when it was made and whether it is the one the agent runs. Page with cursor and limit (1 to 200). An agent that was never deployed has none.
+    ///
+    /// `GET /v3/agents/{id}/versions`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn list_versions_with_options(
+        &self,
+        id: &str,
+        params: &AgentsListVersionsWithOptionsParams,
+    ) -> Result<AgentVersionsResponse> {
+        self.client
+            .send(
+                Method::GET,
+                &format!("/v3/agents/{}/versions", crate::client::encode(id)),
+                params,
                 None::<&()>,
             )
             .await
@@ -1098,9 +1242,26 @@ pub struct AgentsRetrieveUsageParams {
 /// The query parameters of `GET /v3/agents/{id}/composer/messages`.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentsListComposerMessagesParams {
-    /// The `afterSeq` query parameter.
-    #[serde(rename = "afterSeq", skip_serializing_if = "Option::is_none")]
+    /// Return messages after this sequence number. Zero or a negative value starts from the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub after_seq: Option<i32>,
+}
+
+/// The query parameters of `GET /v3/agents/{id}/composer/messages`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsListComposerMessagesWithOptionsParams {
+    /// Return messages after this sequence number. Zero or a negative value starts from the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_seq: Option<i32>,
+    /// Include internal Composer tool_call and progress diagnostic frames (default false: chat messages and questions only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_internal: Option<bool>,
+    /// Exclusive upper bound. Omit after_seq or set it to zero when paging backward.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before_seq: Option<i32>,
+    /// Page size, clamped to 1–200.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
 }
 
 /// Legacy argument. The operation uses the agent's saved key.
@@ -1127,6 +1288,23 @@ pub struct AgentsListDecisionsParams {
     pub status: Option<String>,
 }
 
+/// The query parameters of `GET /v3/agents/{id}/decisions`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsListDecisionsWithOptionsParams {
+    /// The `cursor` query parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// Page size, clamped to 1–200.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// The `instance_id` query parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
+    /// pending, confirmed, rejected or expired; omitted for all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+}
+
 /// The query parameters of `GET /v3/agents/{id}/instances`.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentsListInstancesParams {
@@ -1136,7 +1314,7 @@ pub struct AgentsListInstancesParams {
     /// The `cursor` query parameter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
-    /// The `limit` query parameter.
+    /// Page size, clamped to 1–200.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i32>,
 }
@@ -1144,10 +1322,21 @@ pub struct AgentsListInstancesParams {
 /// The query parameters of `GET /v3/agents/{id}/instances/{instanceId}/events`.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentsListInstanceEventsParams {
-    /// The `cursor` query parameter.
+    /// Negative event cursors are treated as zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<i64>,
-    /// The `limit` query parameter.
+    /// Page size, clamped to 1–500.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+/// The query parameters of `GET /v3/agents/{id}/versions`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentsListVersionsWithOptionsParams {
+    /// The `cursor` query parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<i32>,
+    /// Page size, clamped to 1–200.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i32>,
 }

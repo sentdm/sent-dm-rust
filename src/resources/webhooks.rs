@@ -27,7 +27,7 @@ pub struct Webhooks<'a> {
 impl<'a> Webhooks<'a> {
     /// Create a webhook
     ///
-    /// Creates a new webhook endpoint for the authenticated customer. Svix delivers it, signed with the webhook-id, webhook-timestamp and webhook-signature headers, and retries it on its own schedule. sender_profile, retry_count and timeout_seconds are accepted and ignored; an organization's webhook reaches its sender profiles through is_inheritable.
+    /// Creates a version 2 webhook. Save the signing secret to verify `webhook-id`, `webhook-timestamp` and `webhook-signature`. Use `is_inheritable` for sender profiles. The legacy `sender_profile` selection has no effect, but unknown event types or filter keys still return 400. `retry_count` and `timeout_seconds` are validated, stored and returned. Version 2 delivery uses the delivery service's own policy. Agent deletion attempts to remove agent webhooks.
     ///
     /// `POST /v3/webhooks`
     /// # Errors
@@ -76,7 +76,7 @@ impl<'a> Webhooks<'a> {
 
     /// Delete a webhook
     ///
-    /// Deletes a webhook for the authenticated customer.
+    /// Use [`Self::delete_with_options`] for the full DELETE contract.
     ///
     /// `DELETE /v3/webhooks/{id}`
     /// # Errors
@@ -88,6 +88,28 @@ impl<'a> Webhooks<'a> {
                 &format!("/v3/webhooks/{}", crate::client::encode(id)),
                 &NoQuery {},
                 None::<&()>,
+            )
+            .await
+    }
+
+    /// Delete a webhook
+    ///
+    /// Deletes a webhook you own. Omit the body for a live deletion. Set `sandbox: true` in an application/json body or use `?sandbox=true` to simulate. True in either place prevents deletion and returns 204 with `X-Sandbox: true`. Malformed JSON, unsupported body types and invalid or repeated sandbox query values are refused. Inherited webhooks return 409 CONFLICT_016. Use the owning organization's credentials.
+    ///
+    /// `DELETE /v3/webhooks/{id}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn delete_with_options(
+        &self,
+        id: &str,
+        request: &DeleteWebhookV3Request,
+    ) -> Result<()> {
+        self.client
+            .send_empty(
+                Method::DELETE,
+                &format!("/v3/webhooks/{}", crate::client::encode(id)),
+                &NoQuery {},
+                Some(request),
             )
             .await
     }
@@ -112,7 +134,7 @@ impl<'a> Webhooks<'a> {
 
     /// Update a webhook
     ///
-    /// Updates an existing webhook for the authenticated customer. sender_profile, retry_count and timeout_seconds are accepted and ignored: a webhook reaches sender profiles through is_inheritable, and Svix retries it on its own schedule.
+    /// Updates a webhook you own. Omitting `retry_count` or `timeout_seconds` resets the stored value to 3 or 30 respectively. Version 2 delivery follows the delivery service's policy. Use `is_inheritable` for sender profiles. The legacy `sender_profile` selection has no effect, but unknown event types or filter keys still return 400. Inherited webhooks return 409 CONFLICT_016. Use the owning organization's credentials.
     ///
     /// `PUT /v3/webhooks/{id}`
     /// # Errors
@@ -134,7 +156,7 @@ impl<'a> Webhooks<'a> {
 
     /// Get webhook events
     ///
-    /// Retrieves a paginated list of delivery events for the specified webhook, newest first. If the webhook is inheritable by your sender profiles (is_inheritable), the list includes their events; read payload.account_id to tell whose event it is. A sender profile may read its organization's inheritable webhook too, and gets the events about itself.
+    /// Pages through a window of up to 1,000 delivery events. Totals and `has_more` refer to that window. `event_data` can be null if the payload is no longer available. For an inheritable webhook, the organization can distinguish profiles by `payload.account_id`. Each profile sees only its own events.
     ///
     /// `GET /v3/webhooks/{id}/events`
     /// # Errors
@@ -201,7 +223,7 @@ impl<'a> Webhooks<'a> {
 
     /// Rotate webhook signing secret
     ///
-    /// Generates a new signing secret for the specified webhook. Deliveries are signed with the new secret at once, and with the old one as well for the next 24 hours, so a receiver can switch over without rejecting any; after that the old secret no longer verifies.
+    /// Generates a new signing secret for a webhook you own. Update your receiver promptly and allow both secrets during the transition. Inherited webhooks return 409 CONFLICT_016. Use the owning organization's credentials.
     ///
     /// `POST /v3/webhooks/{id}/rotate-secret`
     /// # Errors
@@ -223,7 +245,7 @@ impl<'a> Webhooks<'a> {
 
     /// Test a webhook
     ///
-    /// Sends a test event to the specified webhook endpoint to verify connectivity. A version 1 webhook is tested at once and the answer says whether it was delivered; a version 2 webhook's test is queued with Svix, which delivers it right after, and the answer says it was queued.
+    /// Queues a test event for an active webhook you own. Check `data.success` for queue acceptance and `GET /v3/webhooks/{id}/events` for delivery. An inactive webhook, a Sent for Front channel or an unsubscribed event returns 400. Inherited webhooks return 409 CONFLICT_016. Use the owning organization's credentials.
     ///
     /// `POST /v3/webhooks/{id}/test`
     /// # Errors
@@ -241,7 +263,7 @@ impl<'a> Webhooks<'a> {
 
     /// Toggle webhook status
     ///
-    /// Activates or deactivates a webhook for the authenticated customer.
+    /// Activates or deactivates a webhook you own. Inherited webhooks return 409 CONFLICT_016. Use the owning organization's credentials.
     ///
     /// `PATCH /v3/webhooks/{id}/toggle-status`
     /// # Errors

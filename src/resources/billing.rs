@@ -27,7 +27,7 @@ pub struct Billing<'a> {
 impl<'a> Billing<'a> {
     /// List billing transactions
     ///
-    /// Retrieves a paginated list of the account's billing transactions, newest first. Each has a type: payment (a card top-up or automatic top-up, in every status), fee (a 10DLC or RCS fee taken from the balance, or its refund) or credit (credit Sent added); description says which, naming the campaign, brand or RCS agent a fee was charged for. Fees and credits carry balance_after. Fields that do not apply are left out. Message charges are not listed: each message's webhook carries its price. When the request acts as a sender profile, only that profile's transactions are listed.
+    /// Retrieves a paginated list of the account's billing transactions, newest first. Each has a type: payment (card or automatic top-up, in any status), fee (including 10DLC or RCS fees and refunds) or credit. Other ledger entries appear as fees for negative amounts and credits otherwise. Their description may be `Charge` or `Credit`. Fees and credits carry balance_after. Fields that do not apply are left out. Message charges are not listed: each message's webhook carries its price. When the request acts as a sender profile, only that profile's transactions are listed.
     ///
     /// `GET /v3/billing/transactions`
     /// # Errors
@@ -86,7 +86,7 @@ pub struct BillingListTransactionsParams {
     /// Only transactions created at or after this time (ISO 8601). Inclusive.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_after: Option<String>,
-    /// Only transactions created before this time (ISO 8601). Exclusive.
+    /// Exclusive end time. Must be later than created_after when both are supplied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_before: Option<String>,
     /// Only transactions whose description contains this text, case-insensitive.

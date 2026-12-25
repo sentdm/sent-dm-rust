@@ -84,7 +84,36 @@ impl<'a> Channels<'a> {
             .await
     }
 
-    /// Add an SMS market — a country and sender type
+    /// Add an SMS market by country and sender type in the path
+    ///
+    /// Use [`Self::create_sms_by_market`] for the full POST contract.
+    ///
+    /// `POST /v3/channels/{channel}/{country}/{type}`
+    /// # Errors
+    /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
+    pub async fn create_sms(
+        &self,
+        channel: &str,
+        country: &str,
+        type_: &str,
+        request: &AddSmsChannelRequest,
+    ) -> Result<ChannelMarket> {
+        self.client
+            .send(
+                Method::POST,
+                &format!(
+                    "/v3/channels/{}/{}/{}",
+                    crate::client::encode(channel),
+                    crate::client::encode(country),
+                    crate::client::encode(type_)
+                ),
+                &NoQuery {},
+                Some(request),
+            )
+            .await
+    }
+
+    /// Add an SMS market by country and sender type in the path
     ///
     /// Gives the customer a sender in one country — the first market it sends in, and the fifth. Two addresses, one call: `POST /v3/channels/sms` with `country` and `number_type` in the body, or `POST /v3/channels/sms/{country}/{type}` with the market as the path (the path wins over the body).
     ///
@@ -120,7 +149,7 @@ impl<'a> Channels<'a> {
     ///
     /// **This call opens a market once. A market you already hold is `409`**, with a sender or still waiting for one, and nothing is added to it here: change its compliance with `PATCH /v3/channels/sms/{country}/{type}`, add numbers (and their area codes) with `POST /v3/channels/sms/{country}/{type}/numbers`, and on US `TEN_DLC` add a campaign with `POST /v3/channels/sms/US/TEN_DLC/campaigns`. The `409` names them. A market is a `(country, sender_type)` pair, so a **second sender type in a country you already send in is fine** — `US TOLL_FREE` alongside `US TEN_DLC` is the ordinary case. Two of the same type is not.
     ///
-    /// One exception: while a market's sender type is still unassigned, adding any type to that country is `409`, because the market you have may be about to become the one you asked for.
+    /// An unassigned market normally blocks a second request in that country with `409`. US `TEN_DLC` can take over an unassigned US market. Supplying an inherited identity can return `400`. Otherwise this call opens the market in its place as for a customer with no US market. Only when the brand is already submitted for review and no campaign is held or inherited is the market recorded as `TEN_DLC` and answered `409` instead, naming the routes that complete it — `PATCH /v3/channels/sms/US/TEN_DLC` for the brand and `POST /v3/channels/sms/US/TEN_DLC/campaigns` for the campaign; a campaign in the request is not read then.
     ///
     /// Returns **the market**, in the shape `GET` and `PATCH` on `/v3/channels/sms/{country}/{type}` use — so what this answers can be read back and written back without reshaping. Not every channel you have: adding a market cannot change an RCS agent or a WhatsApp account, and `GET /v3/channels` is the whole picture. `201` when the market is ready; `202` while a sender or a registration is still outstanding.
     ///
@@ -129,12 +158,12 @@ impl<'a> Channels<'a> {
     /// `POST /v3/channels/{channel}/{country}/{type}`
     /// # Errors
     /// `Error::Api` when Sent refuses the request, `Error::Transport` when it cannot be reached.
-    pub async fn create_sms(
+    pub async fn create_sms_by_market(
         &self,
         channel: &str,
         country: &str,
         type_: &str,
-        request: &AddSmsChannelRequest,
+        request: &AddSmsChannelRequestByMarket,
     ) -> Result<ChannelMarket> {
         self.client
             .send(
@@ -161,7 +190,7 @@ impl<'a> Channels<'a> {
     ///
     /// The link works until it expires after `ttl` seconds; nothing about it is stored. Each use connects the account picked, replacing one the profile or organization already has, so using it twice is harmless. Refused for an account that came through, or anchors, a Meta Multi-Partner Solution.
     ///
-    /// The response is never stored for `Idempotency-Key`, because the link is a secret until it expires: a retry with the same key creates a new link.
+    /// Live signup links are never stored for `Idempotency-Key`: a retry can create a new link. Simulated sandbox links can be replayed.
     ///
     /// `POST /v3/channels/whatsapp/embedded-signup`
     /// # Errors
@@ -288,7 +317,8 @@ impl<'a> Markets<'a> {
     /// | Body | Effect |
     /// | --- | --- |
     /// | `"brand": { … }` | supplies or corrects the identity, and takes one of your own |
-    /// | `"brand": { "inherit": true }` | runs on your organization's, giving up your own |
+    /// | `"brand": { "field": null }` | clears that field of your own; a field the brand must have is `400` |
+    /// | `"brand": { "inherit": true }` | runs on your organization's, giving up your own: `409` once it is in review or has campaigns, `400` for an organization |
     /// | `"brand": null` | the same thing, said the short way |
     /// | key omitted | left exactly as it is |
     ///
@@ -518,7 +548,7 @@ impl<'a> Sms<'a> {
     ///
     /// **This call opens a market once. A market you already hold is `409`**, with a sender or still waiting for one, and nothing is added to it here: change its compliance with `PATCH /v3/channels/sms/{country}/{type}`, add numbers (and their area codes) with `POST /v3/channels/sms/{country}/{type}/numbers`, and on US `TEN_DLC` add a campaign with `POST /v3/channels/sms/US/TEN_DLC/campaigns`. The `409` names them. A market is a `(country, sender_type)` pair, so a **second sender type in a country you already send in is fine** — `US TOLL_FREE` alongside `US TEN_DLC` is the ordinary case. Two of the same type is not.
     ///
-    /// One exception: while a market's sender type is still unassigned, adding any type to that country is `409`, because the market you have may be about to become the one you asked for.
+    /// An unassigned market normally blocks a second request in that country with `409`. US `TEN_DLC` can take over an unassigned US market. Supplying an inherited identity can return `400`. Otherwise this call opens the market in its place as for a customer with no US market. Only when the brand is already submitted for review and no campaign is held or inherited is the market recorded as `TEN_DLC` and answered `409` instead, naming the routes that complete it — `PATCH /v3/channels/sms/US/TEN_DLC` for the brand and `POST /v3/channels/sms/US/TEN_DLC/campaigns` for the campaign; a campaign in the request is not read then.
     ///
     /// Returns **the market**, in the shape `GET` and `PATCH` on `/v3/channels/sms/{country}/{type}` use — so what this answers can be read back and written back without reshaping. Not every channel you have: adding a market cannot change an RCS agent or a WhatsApp account, and `GET /v3/channels` is the whole picture. `201` when the market is ready; `202` while a sender or a registration is still outstanding.
     ///
@@ -577,7 +607,7 @@ impl<'a> TenDlc<'a> {
     ///
     /// The campaign is recorded and goes for review; it is not filed with The Campaign Registry by this call. **It comes without numbers**: send its `id` from `compliance.campaigns` to `POST /v3/channels/sms/{country}/{type}/numbers` to give it some. **The campaign you already have, and its numbers, are not touched** — including a campaign you run on from your organization.
     ///
-    /// **Each call files a new campaign**, which is charged when it is submitted. Send an `Idempotency-Key` so a retried request does not file a second one.
+    /// **Each accepted creation adds a new campaign**, charged on submission. Reuse an `Idempotency-Key` to replay a stored success. If the outcome is unclear, check the market before retrying.
     ///
     /// To change a campaign, use `PATCH /v3/channels/sms/US/TEN_DLC/campaigns/{campaignId}`; `PATCH /v3/channels/sms/US/TEN_DLC` changes the brand and documents only, and refuses a campaign or numbers (`400`).
     ///
@@ -668,7 +698,7 @@ impl<'a> Rcs<'a> {
     ///
     /// Returns **the agent** — the form as stored, plus `id` and `status`. Not your other channels, which this call cannot have changed.
     ///
-    /// `status` is `PROVISIONING` until the agent is handed to the carriers and approved. **`GET /v3/channels` reports `rcs: null` until then** — a channel row is what routing reads to decide you are sendable, and writing one for an unapproved agent would claim a channel that cannot carry traffic.
+    /// The agent starts in `PROVISIONING`. It can appear in `GET /v3/channels` at carrier handoff, with `PENDING_REVIEW` during verification or launch. Wait for `ACTIVE` before sending.
     ///
     /// Send `x-profile-id` with an organization key to ask for one of your profiles' agents.
     ///
@@ -691,7 +721,7 @@ pub struct Whatsapp<'a> {
 impl<'a> Whatsapp<'a> {
     /// Add a WhatsApp account
     ///
-    /// Connects a WhatsApp Business Account shared with us through a Multi-Partner Solution to the calling sender profile. Send `x-profile-id` for the profile the account belongs to.
+    /// Connects a WhatsApp Business Account shared with us through a Multi-Partner Solution to the calling sender profile. Send `x-profile-id` for the profile the account belongs to. Sandbox checks the profile and simulates the connection without contacting Meta.
     ///
     /// **Two fields, because everything else is derived.** `waba_id` says which of your organization's shared accounts this is — you hold one per client, and nothing else can say which. `phone_number_id` names the account's number, which is what assigns it to the profile as the number it sends from.
     ///
@@ -727,13 +757,13 @@ pub struct Voice<'a> {
 impl<'a> Voice<'a> {
     /// Turn phone calls on for a number
     ///
-    /// Adds voice to one of the numbers you hold, or gives you a new one. Send `number` for a number that is already yours (see `GET /v3/channels`); leave it out to be given a new US number, optionally in a particular `area_code`. Sending both is refused. Nothing registers, so the number can carry calls as soon as this returns.
+    /// Adds voice to one of the numbers you hold, or gives you a new one. Send `number` for a number that is already yours (see `GET /v3/channels`); leave it out to be given a new US number, optionally in a particular `area_code`. Sending both is refused. Provider changes can take time to take effect.
     ///
     /// A number given to you this way carries calls only: it is not on an SMS campaign and cannot send messages. To call and text from the same US number, get it on one of your campaigns with `POST /v3/channels/sms/US/TEN_DLC/numbers` (`campaign_id`) first and, once it has a `sender_value` in `GET /v3/channels/sms/US/TEN_DLC/numbers`, send it here as `number`. Turning calls on for a number you already hold leaves its SMS as it was.
     ///
     /// What happens on a call is decided by your `callback_url`: when a call arrives on the number, or a caller presses a key on a menu, Sent POSTs a signed question there and follows the answer. The response carries the `callback_secret` the questions are signed with, the one time it is shown without rotating; verify a question the way you verify a webhook. `POST /v3/channels/voice/{number}/test` sends a test question and reports the verdict.
     ///
-    /// Send `agent_id` instead of `callback_url`, or with it, to have one of your voice agents (`GET /v3/voice/agents`) answer calls to the number. The agent wins over the callback URL for calls to the number; calls your app places from it still follow your app. `routes_to` in the response says which answers, and reads `agent_pending` while the number is still being moved to the agent. Calls follow the move within about an hour, as the provider applies it on its own clock. While numbers cannot be bound to agents, a request with `agent_id` is refused with `502` before any number is obtained or anything is written; send `callback_url` instead.
+    /// Send `agent_id` instead of `callback_url`, or with it, to have one of your voice agents (`GET /v3/voice/agents`) answer calls to the number. You can also supply a plain Sent agent UUID. A live request can provision its backing voice agent. The agent wins over the callback URL for calls to the number; calls your app places from it still follow your app. `routes_to` in the response says which answers, and reads `agent_pending` while the number is still being moved to the agent. Provider changes can take time. If binding is unavailable, use `callback_url` instead.
     ///
     /// Your first voice number becomes the line app-originated calls are placed from when a voice token names no number; send `default_for_app_calls: true` to give that role to another number. A number you turned off earlier is turned back on, and the same number with a different `callback_url` has its URL replaced and keeps its secret.
     ///
@@ -804,11 +834,11 @@ impl<'a> Voice<'a> {
     /// | `"status": "INACTIVE"` | turns calls off; the callback URL and the secret stay on the number |
     /// | `"default_for_app_calls": true` | makes this the line app-originated calls are placed from when a voice token names no number |
     /// | `"callback_url": "https://example.com/voice"` | replaces where Sent asks what to do with each call on the number; the signing secret and the status are kept |
-    /// | `"agent_id": "agent_…"` | one of your voice agents answers calls to the number, within about an hour of the change (the provider applies the move on its own clock, and `routes_to` reads `agent` as soon as it has recorded it); it wins over `callback_url` for calls to the number, and calls your app places from it still follow your app. `routes_to` reads `agent_pending` while the number is still being moved to the agent |
+    /// | `"agent_id": "agent_…"` | routes incoming calls to your voice agent in preference to `callback_url`. Calls your app places from the number still follow your app. `routes_to` reads `agent_pending` while the number is being moved to the agent |
     /// | `"agent_id": null` | unbinds the agent, so `callback_url` answers calls to the number again |
     /// | key omitted | left exactly as it is |
     ///
-    /// `status` is matched ignoring case. Any combination is accepted: `status: "ACTIVE"` with `default_for_app_calls: true` turns a number on as the new default, and a `callback_url` sent with either status is written too. `agent_id` is applied first, so a refusal to move the number to or from the agent leaves everything as it was, and the `409` and `400` refusals below are decided before anything is written, so they leave everything as it was too. A body that names none of them is refused.
+    /// A plain Sent agent UUID also works as `agent_id`. A live request can provision its backing voice agent. When disabling a number, `default_for_app_calls: true` does not make the disabled number the default. `status` is matched ignoring case. `status: "ACTIVE"` with `default_for_app_calls: true` turns a number on as the new default, and a `callback_url` sent with either status is written too. Agent binding runs before the other requested changes. A body with no changes is refused.
     ///
     /// A number can be on without a callback URL: calls placed from your app then connect straight to the number or user they dial, and calls to the number are declined.
     ///
@@ -822,7 +852,7 @@ impl<'a> Voice<'a> {
     ///
     /// **A number you never turned voice on for is `404`**, and so is an `agent_id` that is not one of your agents. Add the number with `POST /v3/channels/voice`.
     ///
-    /// **`502` means the number could not be moved to or from the agent**, or an `agent_id` was sent while numbers cannot be bound to agents; nothing was written.
+    /// **`502` means the number could not be moved to or from the agent**, or an `agent_id` was sent while numbers cannot be bound to agents. A backing voice agent may already exist.
     ///
     /// The number is the E.164 value in the path with the plus sign URL-encoded (`%2B`).
     ///
