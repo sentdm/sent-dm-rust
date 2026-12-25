@@ -245,27 +245,25 @@ impl<'a> Markets<'a> {
     ///
     /// ## What `compliance` carries
     ///
-    /// A market that registers with a compliance regime reports `brand` — the identity the registration is filed against — and `campaign`, the programme filed against it. Each carries `inherit`, saying whether it is yours or your organization's.
+    /// For US 10DLC, `brand` is the registered identity and `campaigns` lists the campaigns filed under it. `inherit` tells you whether each belongs to your organization. The legacy `campaign` field shows only one campaign and has no `id`.
     ///
     /// `compliance.brand.vetting` is the brand's external vetting at The Campaign Registry, read-only: `score` (0-100, the figure US carriers set 10DLC throughput by), `status` (`PENDING`, `UNSCORE`, `ACTIVE`, `FAILED` or `EXPIRED`; carriers read the score of an `ACTIVE` vet only), `vetted_at` and `expires_at`. It is `null` while no vetting record is held for the brand, and `score` is `null` for a vet that has none yet. A profile on your organization's brand reads your organization's vetting.
     ///
-    /// A market that registers with nobody has neither, so **both keys are absent** rather than null: absent says this market does not ask, where null would say it asks and you supplied nothing. It reports `documents` instead.
+    /// Markets without a registration regime omit the brand and campaign fields. Check `documents` for uploaded files.
     ///
     /// In any market, your answers to the fields its requirements list (`GET /v3/channels/{channel}/{country}/compliance`) sit directly under `compliance`, each by the field's key, beside the members above.
     ///
-    /// `GET /v3/compliance/requirements` says what a market demands of any new customer; this says what you gave it.
+    /// ## Making corrections
     ///
-    /// ## Writing it back
-    ///
-    /// **`PATCH` this same path**, with the `compliance` object from this response:
+    /// Use `PATCH` on this path for brand fields, answers and documents. Omit unchanged fields. For example, to correct a brand's tax ID:
     ///
     /// ```json
     /// { "compliance": { "brand": { "tax_id": "12-3456789" } } }
     /// ```
     ///
-    /// Nothing else to learn — what comes back can be sent back, an omitted key is left alone. There is no sub-resource for either half: both are singletons of the market, so both are written here.
+    /// The market `PATCH` rejects `compliance.campaign` and `numbers` with `400`. For US 10DLC, choose the `id` of a campaign you own from `compliance.campaigns` and send the changed fields at the top level of `PATCH /v3/channels/sms/US/TEN_DLC/campaigns/{campaignId}`. Once filed, a campaign can be edited only when Sent requests a correction.
     ///
-    /// `GET /v3/compliance/requirements` says what a market demands of anybody; this says what you gave it.
+    /// Use `POST /v3/channels/sms/{country}/{type}/numbers` to add numbers or `PATCH` on that path to replace the request. For US 10DLC, include `campaign_id`.
     ///
     /// Send `x-profile-id` with an organization key to read one of your profiles' markets.
     ///
@@ -599,7 +597,7 @@ impl<'a> TenDlc<'a> {
     ///
     /// ## What to send
     ///
-    /// The new campaign's fields, at the top level of the body: use cases, consent narrative, volume, sample messages and keywords, under their keys (`description`, `message_flow`, `use_cases`, `volume`, …). It has to be complete. A rejected field is keyed by its name (`description`). `id` and `inherit` are ignored, so an entry of `campaigns` can be sent as read.
+    /// The new campaign's fields, at the top level of the body: use cases, consent narrative, daily volume, sample messages and keywords, under their keys (`description`, `message_flow`, `use_cases`, `volume`, …). Send `volume` as a positive whole number in a string, e.g. `"1000"`. Supply all required fields. Errors name the rejected field. `id` and `inherit` are ignored.
     ///
     /// The identity is the market's and is not sent here. A market whose identity has no registration yet, or one not yet submitted for review, is `400`.
     ///
@@ -609,7 +607,7 @@ impl<'a> TenDlc<'a> {
     ///
     /// **Each accepted creation adds a new campaign**, charged on submission. Reuse an `Idempotency-Key` to replay a stored success. If the outcome is unclear, check the market before retrying.
     ///
-    /// To change a campaign, use `PATCH /v3/channels/sms/US/TEN_DLC/campaigns/{campaignId}`; `PATCH /v3/channels/sms/US/TEN_DLC` changes the brand and documents only, and refuses a campaign or numbers (`400`).
+    /// To change a campaign, use `PATCH /v3/channels/sms/US/TEN_DLC/campaigns/{campaignId}`. `PATCH /v3/channels/sms/US/TEN_DLC` changes brand fields, answers and documents. It rejects `compliance.campaign` and `numbers` (`400`).
     ///
     /// Returns **the market**, in the shape `GET /v3/channels/sms/US/TEN_DLC` returns, with `202`.
     ///
