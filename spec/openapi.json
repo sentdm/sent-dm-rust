@@ -15952,7 +15952,7 @@
           "Templates"
         ],
         "summary": "Create a new template",
-        "description": "Creates a new message template with header, body, footer, and buttons. The template can be submitted for review immediately or saved as draft for later submission. `name` is optional: when omitted or blank, a name is generated from the template's content. It can be changed afterwards with `PUT /v3/templates/{id}`.",
+        "description": "Creates a new message template with header, body, footer, and buttons. The template can be submitted for review immediately or saved as draft for later submission. `name` is optional: when omitted or blank, a name is generated from the template's content. It can be changed afterwards with `PUT /v3/templates/{id}`. `definition` is either a legacy definition or an STL document (an object with `stlVersion`, see stl.schema.json). An STL template left without `name` or `language` (or with `language` set to `AUTO`) gets them from its text, and one left without `category` gets one too; its optional `channel_definitions` gives channels STL documents of their own (for example `sms`), and `submit_for_review` submits it. It answers `content_format: content` with the STL under `pending` until a version is approved. An STL template's `language` can be changed with `PUT /v3/templates/{id}`; WhatsApp takes it with the next version submitted. An STL document that is not valid answers 400 VALIDATION_001 with `details` keyed by the path inside it (for example `definition.buttons.0.url`, or `channel_definitions.sms.body` for a channel's own).\n\nLegacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`). A request whose `definition` is a legacy one is answered with the headers `Deprecation: true` and `Link: <https://sent.dm/stl/1.0/stl.schema.json>; rel=\"successor-version\"`.",
         "operationId": "SentDmServicesEndpointsCustomerAPIv3TemplatesCreateTemplateEndpoint",
         "parameters": [
           {
@@ -15983,6 +15983,66 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3TemplatesRequestsCreateTemplateRequest"
+              },
+              "examples": {
+                "Example": {
+                  "value": {
+                    "name": "Welcome Message",
+                    "category": "MARKETING",
+                    "language": "en_US",
+                    "definition": {
+                      "body": {
+                        "multiChannel": {
+                          "type": "text",
+                          "template": "Hello {{0:variable}}! Welcome to {{1:variable}}. We are glad to have you on board.",
+                          "variables": [
+                            {
+                              "id": 0,
+                              "name": "name",
+                              "type": "variable",
+                              "props": {
+                                "variableType": "text",
+                                "sample": "John"
+                              }
+                            },
+                            {
+                              "id": 1,
+                              "name": "company",
+                              "type": "variable",
+                              "props": {
+                                "variableType": "text",
+                                "sample": "SentDM"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "definitionVersion": "1.0"
+                    },
+                    "auto_create_for_sp": false,
+                    "submit_for_review": false,
+                    "sandbox": true
+                  }
+                },
+                "STL template": {
+                  "value": {
+                    "name": "Order shipped",
+                    "language": "en_US",
+                    "definition": {
+                      "stlVersion": "1.0",
+                      "body": "Your order {{order}} shipped"
+                    },
+                    "channel_definitions": {
+                      "sms": {
+                        "stlVersion": "1.0",
+                        "body": "Order {{order}} shipped, track it"
+                      }
+                    },
+                    "auto_create_for_sp": false,
+                    "submit_for_review": true,
+                    "sandbox": true
+                  }
+                }
               }
             }
           },
@@ -16045,6 +16105,16 @@
                 "example": {
                   "success": true,
                   "data": {
+                    "versions": [
+                      {
+                        "version": 1,
+                        "status": "DRAFT",
+                        "submitted_at": null,
+                        "definition": null,
+                        "channel_definitions": null,
+                        "channels": []
+                      }
+                    ],
                     "id": "7ba7b820-9dad-11d1-80b4-00c04fd430c8",
                     "customer_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                     "name": "Welcome Message",
@@ -16068,7 +16138,8 @@
                     "definition": null,
                     "created_at": "2026-01-15T10:30:00+00:00",
                     "updated_at": "2026-01-15T10:30:00+00:00",
-                    "is_published": false
+                    "is_published": false,
+                    "content_format": "legacy"
                   },
                   "meta": {
                     "request_id": "req_7X9zKp2jDw",
@@ -16485,7 +16556,7 @@
           "Templates"
         ],
         "summary": "Get templates list",
-        "description": "Retrieves a paginated list of message templates for the authenticated customer. Supports filtering by status, category, and search term.",
+        "description": "Retrieves a paginated list of message templates for the authenticated customer. Supports filtering by status, category, and search term. Each template's `channel_statuses` says where it stands on each channel it was submitted for; `definition` is what the template sends now, null for a template written as content (STL) until a version is approved. `GET /v3/templates/{id}` has its versions and their content.",
         "operationId": "SentDmServicesEndpointsCustomerAPIv3TemplatesGetTemplatesEndpoint",
         "parameters": [
           {
@@ -16603,6 +16674,26 @@
                   "data": {
                     "templates": [
                       {
+                        "channel_statuses": [
+                          {
+                            "channel": "sms",
+                            "status": "APPROVED",
+                            "reason": null,
+                            "updated_at": "2026-01-15T10:30:00+00:00"
+                          },
+                          {
+                            "channel": "whatsapp",
+                            "status": "PENDING",
+                            "reason": null,
+                            "updated_at": "2026-01-15T10:30:00+00:00"
+                          },
+                          {
+                            "channel": "rcs",
+                            "status": "APPROVED",
+                            "reason": null,
+                            "updated_at": "2026-01-15T10:30:00+00:00"
+                          }
+                        ],
                         "id": "7ba7b820-9dad-11d1-80b4-00c04fd430c8",
                         "customer_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                         "name": "Welcome Message",
@@ -16626,7 +16717,8 @@
                         "definition": null,
                         "created_at": "2026-01-15T10:30:00+00:00",
                         "updated_at": "2026-01-15T10:30:00+00:00",
-                        "is_published": true
+                        "is_published": true,
+                        "content_format": "legacy"
                       }
                     ],
                     "pagination": {
@@ -16981,7 +17073,7 @@
           "Templates"
         ],
         "summary": "Delete a template",
-        "description": "Soft-deletes a template and can remove its automatic profile copies. Protected onboarding and required auto-reply templates return 400 BUSINESS_030. `delete_from_meta: true` requests best-effort Meta cleanup, skipped for non-imported drafts and previously deleted templates. A 204 confirms local deletion only.",
+        "description": "Soft-deletes a template and can remove its automatic profile copies. Protected onboarding and required auto-reply templates return 400 BUSINESS_030. `delete_from_meta: true` requests best-effort Meta cleanup, skipped for non-imported drafts and previously deleted templates. An STL template's Meta templates (one for each version registered with Meta) are deleted only with `delete_from_meta: true`; one another template still sends with (an account sharing the WhatsApp Business Account), or one Meta fails to delete, is left at Meta. A 204 confirms local deletion only.",
         "operationId": "SentDmServicesEndpointsCustomerAPIv3TemplatesDeleteTemplateEndpoint",
         "parameters": [
           {
@@ -17401,7 +17493,7 @@
           "Templates"
         ],
         "summary": "Get template by ID",
-        "description": "Retrieves a specific template by its ID. Returns template details including name, category, language, status, and definition.",
+        "description": "Retrieves a specific template by its ID. `status` and `definition` describe what the template sends now; for a template written as content (STL, `content_format: content`), `definition` is the STL document, null until a version is approved. `versions` lists the latest version and each older one a channel still needs, newest first, with its content and its review on each channel: `live` says which version a channel sends. An edit not submitted yet is listed as `DRAFT`. The `version` query parameter returns that version alone in `versions` (404 when the template has no such version, 400 for a number below 1). A legacy template keeps no earlier versions and lists the current one as version 1. Example: `\"definition\": { \"stlVersion\": \"1.0\", \"body\": \"Your order shipped\" }`.",
         "operationId": "SentDmServicesEndpointsCustomerAPIv3TemplatesGetTemplateEndpoint",
         "parameters": [
           {
@@ -17414,6 +17506,17 @@
               "format": "uuid"
             },
             "example": "7ba7b820-9dad-11d1-80b4-00c04fd430c8"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The one version to return in versions, a number from 1. Without it, the latest version and each older one a\nchannel still needs. A legacy template has version 1 only.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true
+            },
+            "example": null
           },
           {
             "name": "x-profile-id",
@@ -17463,6 +17566,38 @@
                 "example": {
                   "success": true,
                   "data": {
+                    "versions": [
+                      {
+                        "version": 1,
+                        "status": "APPROVED",
+                        "submitted_at": "2026-01-15T10:30:00+00:00",
+                        "definition": null,
+                        "channel_definitions": null,
+                        "channels": [
+                          {
+                            "channel": "sms",
+                            "status": "APPROVED",
+                            "live": true,
+                            "reason": null,
+                            "updated_at": "2026-01-15T10:30:00+00:00"
+                          },
+                          {
+                            "channel": "whatsapp",
+                            "status": "PENDING",
+                            "live": false,
+                            "reason": null,
+                            "updated_at": "2026-01-15T10:30:00+00:00"
+                          },
+                          {
+                            "channel": "rcs",
+                            "status": "REJECTED",
+                            "live": false,
+                            "reason": "Missing brand name",
+                            "updated_at": "2026-01-15T10:30:00+00:00"
+                          }
+                        ]
+                      }
+                    ],
                     "id": "7ba7b820-9dad-11d1-80b4-00c04fd430c8",
                     "customer_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                     "name": "Welcome Message",
@@ -17486,7 +17621,8 @@
                     "definition": null,
                     "created_at": "2026-01-15T10:30:00+00:00",
                     "updated_at": "2026-01-15T10:30:00+00:00",
-                    "is_published": true
+                    "is_published": true,
+                    "content_format": "legacy"
                   },
                   "meta": {
                     "request_id": "req_7X9zKp2jDw",
@@ -17844,7 +17980,7 @@
           "Templates"
         ],
         "summary": "Update a template",
-        "description": "Updates an existing template's name, category, language, definition, or submits it for review. While the template is in review (status PENDING, or any channel awaiting a verdict) its definition, category and language are frozen and a resubmission is refused — those requests answer 409 CONFLICT_006. The display name stays editable throughout.\n\n`definition`, `category` and `language` are editable only from status DRAFT, REJECTED or APPROVED. An edit to any of them on a template in another state (PAUSED, DISABLED or REVOKED) is refused with 400 VALIDATION_001 and the detail \"Template (except display name) cannot be updated unless it is in draft or rejected status\"; `name` stays editable in every state. `submit_for_review` on a PAUSED, DISABLED or REVOKED template is accepted and answers 200, but opens no review and does not move the status — only the reviewer can reinstate it.\n\nFor legacy templates, save edits first and request review separately. `submit_for_review: true` submits the stored version and can return 200 without applying other edits. Changes to approved content take effect immediately. Channels in re-review stop sending until approved again. A requested AUTHENTICATION category becomes UTILITY when the new or retained definition has a header.\n\nOn content-format templates, `definition` or `submit_for_review` can return 409 CONFLICT_026. Protected onboarding templates can return 400 BUSINESS_030. Legacy display names reserve the `sent_` prefix.",
+        "description": "Updates an existing template's name, category, language, definition, or submits it for review. While a legacy template is in review (status PENDING, or any channel awaiting a verdict) its definition, category and language are frozen and a resubmission is refused — those requests answer 409 CONFLICT_006. The display name stays editable throughout.\n\nA legacy template's `definition`, `category` and `language` are editable only from status DRAFT, REJECTED or APPROVED. An edit to any of them on a legacy template in another state (PAUSED, DISABLED or REVOKED) is refused with 400 VALIDATION_001 and the detail \"Template (except display name) cannot be updated unless it is in draft or rejected status\"; `name` stays editable in every state. `submit_for_review` on a PAUSED, DISABLED or REVOKED template is accepted and answers 200, but opens no review and does not move the status — only the reviewer can reinstate it.\n\nFor legacy templates, save edits first and request review separately. `submit_for_review: true` submits the stored version and can return 200 without applying other edits. Changes to approved content take effect immediately. Channels in re-review stop sending until approved again. A requested AUTHENTICATION category becomes UTILITY when the new or retained definition has a header.\n\nProtected onboarding templates can return 400 BUSINESS_030. Legacy display names reserve the `sent_` prefix.\n\nNone of those status rules applies to an STL template: its draft is editable in any state, also while a version is in review, and what it sends changes only once a submitted version is approved.\n\nAn STL template (`content_format: content`) takes `definition` as an STL document (an object with `stlVersion`, see stl.schema.json), and `channel_definitions` for channels with a document of their own (for example `rcs`; a null value takes it away). Either replaces the draft; `submit_for_review` then submits it as the next version, or answers the version already submitted when nothing changed. An STL document that is not valid answers 400 VALIDATION_001 with `details` keyed by the path inside it (for example `definition.buttons.0.url`, or `channel_definitions.rcs.body`). A document that fails that schema check writes nothing; a submit refused for readiness keeps the draft just saved (and `name`, `category` and `language`). An STL template's `language` can change at any time. WhatsApp takes it with the next submit, also when the content is unchanged, and keeps sending the approved version in its own language until WhatsApp approves the new one. An STL `definition` or `channel_definitions` on a legacy template answers 400 VALIDATION_001, and a legacy `definition` on an STL template answers 409 CONFLICT_026.\n\nLegacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`). A request whose `definition` is a legacy one is answered with the headers `Deprecation: true` and `Link: <https://sent.dm/stl/1.0/stl.schema.json>; rel=\"successor-version\"`.",
         "operationId": "SentDmServicesEndpointsCustomerAPIv3TemplatesUpdateTemplateEndpoint",
         "parameters": [
           {
@@ -17948,6 +18084,16 @@
                 "example": {
                   "success": true,
                   "data": {
+                    "versions": [
+                      {
+                        "version": 1,
+                        "status": "DRAFT",
+                        "submitted_at": null,
+                        "definition": null,
+                        "channel_definitions": null,
+                        "channels": []
+                      }
+                    ],
                     "id": "7ba7b820-9dad-11d1-80b4-00c04fd430c8",
                     "customer_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                     "name": "Updated Welcome Message",
@@ -17971,7 +18117,8 @@
                     "definition": null,
                     "created_at": "2026-01-15T10:30:00+00:00",
                     "updated_at": "2026-01-15T10:30:00+00:00",
-                    "is_published": false
+                    "is_published": false,
+                    "content_format": "legacy"
                   },
                   "meta": {
                     "request_id": "req_7X9zKp2jDw",
@@ -25710,7 +25857,10 @@
                       "buttons": null,
                       "subject": null,
                       "media": null,
-                      "headerMedia": null
+                      "headerMedia": null,
+                      "cardMedia": null,
+                      "cardCount": null,
+                      "flowResponse": null
                     },
                     "status": "DELIVERED",
                     "direction": "OUTBOUND",
@@ -72073,7 +72223,7 @@
           },
           "status": {
             "type": "string",
-            "description": "Template status: DRAFT, PENDING, APPROVED, REJECTED, PAUSED, DISABLED or REVOKED. A template created with\nsubmit_for_review: false starts as DRAFT and stays there until it is submitted."
+            "description": "Template status: DRAFT, PENDING, APPROVED, REJECTED, PAUSED, DISABLED or REVOKED. A template created with\nsubmit_for_review: false starts as DRAFT and stays there until it is submitted.\n            \nDescribes what the template sends, as do channels and variables: while an edit of an approved\ntemplate is in review, or after it was rejected, the template stays APPROVED and keeps sending its approved\ncontent, and GET /v3/templates/{id} lists the edit in versions."
           },
           "channels": {
             "type": "array",
@@ -72093,11 +72243,14 @@
           },
           "definition": {
             "type": "object",
-            "description": "The template's content per channel, in the shape a create or an update takes, so a caller can\nread what the template says before it sends it.",
+            "description": "What the template sends, in the shape a create or an update takes, so a caller can read what the template says\nbefore it sends it. For a template written as content (STL), the document of the newest version some channel sends,\nnull while none does. versions on GET /v3/templates/{id} has each version's, and says which one a\nchannel sends.",
             "nullable": true,
-            "oneOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/SentDmServicesCommonEntitiesTemplateDefinition"
+              },
+              {
+                "$ref": "#/components/schemas/StlDocument"
               },
               {
                 "type": "object",
@@ -72122,12 +72275,23 @@
           "is_published": {
             "type": "boolean",
             "description": "Whether the template is published and active"
+          },
+          "content_format": {
+            "type": "string",
+            "description": "legacy for a template with a definition, or content for one written as content (STL)"
+          },
+          "versions": {
+            "type": "array",
+            "description": "The template's versions, newest first, with the content of each and its review on each channel: the latest version,\neach older one a channel still needs (it sends it, or its newest review is there) with only those channels, and the\ndraft when it was not submitted or was edited since. GET /v3/templates/{id}?version= lists that version alone.\nA legacy template keeps no earlier versions, so it lists one, number 1: the template as it is now.",
+            "items": {
+              "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateVersionItem"
+            }
           }
         }
       },
       "SentDmServicesCommonEntitiesTemplateDefinition": {
         "type": "object",
-        "description": "Complete definition of a message template including header, body, footer, and buttons",
+        "description": "Complete definition of a message template including header, body, footer, and buttons (the legacy definition).\nLegacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).",
         "additionalProperties": false,
         "required": [
           "body"
@@ -72677,45 +72841,101 @@
           }
         }
       },
-      "SentDmServicesEndpointsCustomerAPIv3TemplatesRequestsCreateTemplateRequest": {
+      "SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateVersionItem": {
         "type": "object",
-        "example": {
-          "name": "Welcome Message",
-          "category": "MARKETING",
-          "language": "en_US",
+        "description": "One version of a template.",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "1 for the first version, counting up",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "description": "DRAFT for an edit not submitted yet, PENDING while it is in review, APPROVED once at least one channel approved it,\nREJECTED when no channel approved it or is reviewing it, or SUPERSEDED when a newer version replaced it before it was\ndecided. A legacy template's is the template's own status."
+          },
+          "submitted_at": {
+            "type": "string",
+            "description": "When it was submitted for review. Null for a draft, and for a legacy template, which does not record it.",
+            "format": "date-time",
+            "nullable": true
+          },
           "definition": {
-            "body": {
-              "multiChannel": {
-                "type": "text",
-                "template": "Hello {{0:variable}}! Welcome to {{1:variable}}. We are glad to have you on board.",
-                "variables": [
-                  {
-                    "id": 0,
-                    "name": "name",
-                    "type": "variable",
-                    "props": {
-                      "variableType": "text",
-                      "sample": "John"
-                    }
-                  },
-                  {
-                    "id": 1,
-                    "name": "company",
-                    "type": "variable",
-                    "props": {
-                      "variableType": "text",
-                      "sample": "SentDM"
-                    }
-                  }
+            "type": "object",
+            "description": "The version's content",
+            "nullable": true,
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentDmServicesCommonEntitiesTemplateDefinition"
+              },
+              {
+                "$ref": "#/components/schemas/StlDocument"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
                 ]
               }
-            },
-            "definitionVersion": "1.0"
+            ]
           },
-          "auto_create_for_sp": false,
-          "submit_for_review": false,
-          "sandbox": true
-        },
+          "channel_definitions": {
+            "type": "object",
+            "description": "For a template written as content (STL): the content of the channels that have their own, by channel. A channel not\nlisted uses definition. Omitted when there is none.",
+            "nullable": true,
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SentDmServicesCommonEntitiesTemplateDefinition"
+                },
+                {
+                  "$ref": "#/components/schemas/StlDocument"
+                }
+              ]
+            }
+          },
+          "channels": {
+            "type": "array",
+            "description": "The review on each channel, in canonical order: sms, whatsapp, rcs, mms. A channel whose\ncontent did not change is not reviewed again and stays on its older version, which is listed too.",
+            "items": {
+              "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateVersionChannelItem"
+            }
+          }
+        }
+      },
+      "SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateVersionChannelItem": {
+        "type": "object",
+        "description": "The review of one version of a template on one channel.",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "The channel: sms, whatsapp, rcs or mms"
+          },
+          "status": {
+            "type": "string",
+            "description": "PENDING, APPROVED, REJECTED, REVOKED when an approval was withdrawn, SUPERSEDED when a newer version replaced it\nbefore a decision, or the state WhatsApp reports for the template (PAUSED, DISABLED, DELETED and the like)"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Whether this is the version the channel sends, when it sends: approved there and not stopped by Meta. Whether the account can send on the channel (an active sender) is not part of it"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the channel is not approved, when a reason was given",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the channel was decided, or submitted while it is in review",
+            "format": "date-time"
+          }
+        }
+      },
+      "SentDmServicesEndpointsCustomerAPIv3TemplatesRequestsCreateTemplateRequest": {
+        "type": "object",
         "required": [
           "definition"
         ],
@@ -72748,7 +72968,7 @@
                 "example": "en_US"
               },
               "definition": {
-                "description": "Template definition including header, body, footer, and buttons",
+                "description": "A legacy definition, or an STL document (an object with `stlVersion`, see stl.schema.json).\nLegacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).",
                 "nullable": false,
                 "example": {
                   "body": {
@@ -72779,11 +72999,28 @@
                   },
                   "definitionVersion": "1.0"
                 },
-                "oneOf": [
+                "anyOf": [
                   {
                     "$ref": "#/components/schemas/SentDmServicesCommonEntitiesTemplateDefinition"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StlDocument"
                   }
                 ]
+              },
+              "channel_definitions": {
+                "type": "object",
+                "description": "STL documents of channels that send content of their own instead of definition, by channel name\n(for example sms). Only with an STL definition; a null value gives that channel nothing of its own.",
+                "nullable": true,
+                "example": null,
+                "additionalProperties": {
+                  "nullable": true,
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SystemTextJsonJsonElement"
+                    }
+                  ]
+                }
               },
               "creation_source": {
                 "type": "string",
@@ -72888,7 +73125,7 @@
             "type": "array",
             "description": "The templates on this page.",
             "items": {
-              "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateResponse"
+              "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateListItem"
             }
           },
           "pagination": {
@@ -72898,6 +73135,152 @@
                 "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3SharedPaginationMeta"
               }
             ]
+          }
+        }
+      },
+      "SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateListItem": {
+        "type": "object",
+        "description": "A template as GET /v3/templates lists it: where it stands on each channel, without its versions.",
+        "additionalProperties": false,
+        "required": [
+          "customer_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique template identifier",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "description": "Which customer owns this — the key's own, or the profile named in x-profile-id. Says whose\nresource this is, which the resource's own id does not.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Template display name"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The template's slug: a stable, URL-safe name a send can use in place of the id (template.slug on\nPOST /v3/messages). Given at creation from the name and never changed.",
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "description": "Template category: MARKETING, UTILITY, AUTHENTICATION"
+          },
+          "auto_reply_action": {
+            "type": "string",
+            "description": "Which consent keyword this template answers, when it is one of Sent's auto-replies:\nOPT_IN, OPT_OUT, HELP, or OTHER for a customer-defined keyword.\nNull for an ordinary template, and omitted from the response, so its presence is the answer to\n\"is this an auto-reply\".\n            \nDeliberately not required, unlike CustomerId, even though the\nsame \"no single mapper\" argument applies: NJsonSchema publishes a C# required member in the\nschema's required array, so the contract would have advertised a field this response omits\nfor every ordinary template, and a generated client could refuse the common case. A compile-time\nguard is not worth a wrong published contract. Every mapping site sets it explicitly, and\nTemplateResponseSchemaTests pins the field as optional so it cannot be reintroduced.",
+            "nullable": true
+          },
+          "auto_reply_channel": {
+            "type": "string",
+            "description": "Where the auto-reply applies, with auto_reply_number_type and auto_reply_sender: the\nchannel (sms, whatsapp, rcs), on sms narrowed to one number type or one\nof the account's own numbers. All absent: the whole account. Read-only here; set in the dashboard.",
+            "nullable": true
+          },
+          "auto_reply_number_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "auto_reply_sender": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "description": "Template language code (e.g., en_US)"
+          },
+          "status": {
+            "type": "string",
+            "description": "Template status: DRAFT, PENDING, APPROVED, REJECTED, PAUSED, DISABLED or REVOKED. A template created with\nsubmit_for_review: false starts as DRAFT and stays there until it is submitted.\n            \nDescribes what the template sends, as do channels and variables: while an edit of an approved\ntemplate is in review, or after it was rejected, the template stays APPROVED and keeps sending its approved\ncontent, and GET /v3/templates/{id} lists the edit in versions."
+          },
+          "channels": {
+            "type": "array",
+            "description": "The channels this template's definition can render on, in canonical order: sms,\nwhatsapp, rcs, mms.\n            \nDerived from the definition's body, mirroring each channel's send-time fallback chain, so a\nchannel is listed only when a real body would be produced for it: SMS reads\nsms ?? multiChannel, WhatsApp reads whatsapp ?? multiChannel, and RCS and MMS read\nrcs ?? multiChannel ?? sms and mms ?? multiChannel ?? sms. A multiChannel\nbody therefore reports all four, and the extra SMS fallback is why an sms/whatsapp\npair reports RCS and MMS too.\n            \nThis says what the content can render on, not what may be sent: sending also needs the\ntemplate approved for that channel, and MMS needs an attachment, from media_urls or the\ntemplate's mms body.",
+            "nullable": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "variables": {
+            "type": "array",
+            "description": "Template variables for personalization",
+            "nullable": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "definition": {
+            "type": "object",
+            "description": "What the template sends, in the shape a create or an update takes, so a caller can read what the template says\nbefore it sends it. For a template written as content (STL), the document of the newest version some channel sends,\nnull while none does. versions on GET /v3/templates/{id} has each version's, and says which one a\nchannel sends.",
+            "nullable": true,
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentDmServicesCommonEntitiesTemplateDefinition"
+              },
+              {
+                "$ref": "#/components/schemas/StlDocument"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When the template was created",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the template was last updated",
+            "format": "date-time",
+            "nullable": true
+          },
+          "is_published": {
+            "type": "boolean",
+            "description": "Whether the template is published and active"
+          },
+          "content_format": {
+            "type": "string",
+            "description": "legacy for a template with a definition, or content for one written as content (STL)"
+          },
+          "channel_statuses": {
+            "type": "array",
+            "description": "Where the template stands on each channel it was submitted for, in canonical order (sms, whatsapp,\nrcs, mms). A channel sends the template only while its entry is APPROVED, whatever status says of\nthe template as a whole. Empty for a template that was never submitted. GET /v3/templates/{id} has it per\nversion, in versions.",
+            "items": {
+              "$ref": "#/components/schemas/SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateChannelStatusItem"
+            }
+          }
+        }
+      },
+      "SentDmServicesEndpointsCustomerAPIv3TemplatesResponsesTemplateChannelStatusItem": {
+        "type": "object",
+        "description": "Where a template stands on one channel.",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "The channel: sms, whatsapp, rcs or mms"
+          },
+          "status": {
+            "type": "string",
+            "description": "APPROVED while the channel sends the template. Otherwise where its review stands: PENDING while it is in review,\nREJECTED once it was rejected, REVOKED when an approval was withdrawn, or the state WhatsApp reports for the\ntemplate (PAUSED, DISABLED, DELETED and the like)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the channel is not approved, when a reason was given",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When the channel's status was last decided",
+            "format": "date-time"
           }
         }
       },
@@ -72948,13 +73331,38 @@
               },
               "definition": {
                 "type": "object",
-                "description": "Template definition including header, body, footer, and buttons",
+                "description": "A legacy definition (header, body, footer, buttons), or an STL document (an object with `stlVersion`, see stl.schema.json).\nAn STL document is accepted on an STL template only.\nLegacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).",
                 "nullable": true,
-                "allOf": [
+                "example": null,
+                "anyOf": [
                   {
                     "$ref": "#/components/schemas/SentDmServicesCommonEntitiesTemplateDefinition"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StlDocument"
+                  },
+                  {
+                    "type": "object",
+                    "nullable": true,
+                    "enum": [
+                      null
+                    ]
                   }
                 ]
+              },
+              "channel_definitions": {
+                "type": "object",
+                "description": "STL documents of channels that send content of their own instead of definition, by channel name\n(for example sms). STL templates only; a null value takes that channel's own document away.",
+                "nullable": true,
+                "example": null,
+                "additionalProperties": {
+                  "nullable": true,
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SystemTextJsonJsonElement"
+                    }
+                  ]
+                }
               },
               "submit_for_review": {
                 "type": "boolean",
@@ -73896,14 +74304,13 @@
           "waba_id": {
             "type": "string",
             "description": "WhatsApp Business Account id — one of the accounts shared into your organization. Required: the\norganization holds one per client, and nothing but the caller says which belongs to this profile.",
-            "minLength": 1,
-            "pattern": "\\S",
+            "pattern": "^\\s*[1-9][0-9]{0,31}\\s*$",
             "nullable": false
           },
           "phone_number_id": {
             "type": "string",
             "description": "The Meta phone-number id this profile sends from. Must already be registered under\nWabaId.\n            \nOptional. Omit it to attach the account now and settle the number later: the channel reads as\nACTION_NEEDED with CHANNEL_007, and the profile's WhatsApp messages fail until a number\nis named. They do not fall back to the organization's account. Nothing picks one on your behalf.",
-            "minLength": 1,
+            "pattern": "^\\s*[1-9][0-9]{0,31}\\s*$",
             "nullable": true
           }
         }
@@ -75221,11 +75628,13 @@
             "type": "string",
             "description": "WhatsApp Business Account ID from Meta Business Manager",
             "minLength": 1,
+            "pattern": "^\\s*[1-9][0-9]{0,31}\\s*$",
             "nullable": false
           },
           "phone_number_id": {
             "type": "string",
             "description": "Phone Number ID of an existing number already registered under this WABA in Meta Business Manager.\nOptional — when omitted, a number will be provisioned from our pool and registered in the WABA\nduring the onboarding flow. When provided, the number must already exist in the WABA.",
+            "pattern": "^\\s*$|^\\s*[1-9][0-9]{0,31}\\s*$",
             "nullable": true
           },
           "access_token": {
@@ -76120,6 +76529,37 @@
                 ]
               }
             ]
+          },
+          "cardMedia": {
+            "type": "array",
+            "description": "The images and videos of the RCS rich cards a message sent, in card order; null on every other message. The\ncards' titles and descriptions are lines of Content and their suggestions are in\nButtons, so history and the inbox show them as they show any message.\n            \nNot Media: a replay resends that as the request's attachments\n(MessageReplayCommandBuilder), which would turn a card's picture into an MMS attachment or a WhatsApp\nheader on the next attempt.",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/SentDmServicesCommonEntitiesMessageMedia"
+            }
+          },
+          "cardCount": {
+            "type": "integer",
+            "description": "How many RCS rich cards the message sent in its card message: one is a standalone card, more is a carousel. Null\non every other message, and on a card message recorded before it was kept (RcsBillingUnits then counts\nCardMedia). CardMedia cannot say it, as a card needs no image.",
+            "format": "int32",
+            "nullable": true
+          },
+          "flowResponse": {
+            "type": "object",
+            "description": "WhatsApp only: what a contact submitted in a Flow, on the inbound message that carried it; null on every other\nmessage. Written once, when the inbound message is stored, so the outbound rebuilds never meet it.",
+            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentDmServicesCommonEntitiesMessageFlowResponse"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
           }
         }
       },
@@ -76138,6 +76578,68 @@
             "type": "string"
           },
           "postbackData": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "object",
+            "description": "A view_location button's place, which RCS opens in the phone's maps app; null on every other button.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SentDmServicesCommonEntitiesMessageButtonLocation"
+              }
+            ]
+          },
+          "event": {
+            "type": "object",
+            "description": "A calendar button's event, which RCS adds to the phone's calendar; null on every other button.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SentDmServicesCommonEntitiesMessageButtonEvent"
+              }
+            ]
+          },
+          "webview": {
+            "type": "string",
+            "description": "A url button whose page RCS opens inside the chat: FULL, HALF or TALL, as Google names the sizes. Null\nopens it in the browser.",
+            "nullable": true
+          }
+        }
+      },
+      "SentDmServicesCommonEntitiesMessageButtonLocation": {
+        "type": "object",
+        "description": "The place a view_location button shows: its coordinates, and the label on the pin.",
+        "additionalProperties": false,
+        "properties": {
+          "latitude": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "SentDmServicesCommonEntitiesMessageButtonEvent": {
+        "type": "object",
+        "description": "The event a calendar button adds: title, start and end as ISO 8601 date-times, and a description.",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "description": {
             "type": "string",
             "nullable": true
           }
@@ -76161,6 +76663,11 @@
           "mimeType": {
             "type": "string",
             "description": "Content type as the provider declared it. Null when it declared none.",
+            "nullable": true
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "description": "Outbound RCS only: the picture the phone shows while the file loads. Null when none was given.",
             "nullable": true
           },
           "sizeBytes": {
@@ -76188,6 +76695,33 @@
           "url": {
             "type": "string",
             "description": "The https URL the caller supplied for this send. Never the template's stored\nprops.sample, which is Meta's expiring header_handle rather than what was delivered."
+          }
+        }
+      },
+      "SentDmServicesCommonEntitiesMessageFlowResponse": {
+        "type": "object",
+        "description": "The answers to a WhatsApp Flow, with the message the contact answered. The answers are kept as WhatsApp returned them,\nkeyed by the Flow's own field names, which only the customer who built the Flow knows the meaning of.",
+        "additionalProperties": false,
+        "properties": {
+          "inReplyTo": {
+            "type": "string",
+            "description": "The message whose Flow was submitted; null when the reply names none this customer sent.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "templateId": {
+            "type": "string",
+            "description": "The template that message was sent from.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "flowId": {
+            "type": "string",
+            "description": "The Flow the message's button opened, as the message recorded it.",
+            "nullable": true
+          },
+          "answers": {
+            "$ref": "#/components/schemas/SystemTextJsonJsonElement"
           }
         }
       },
@@ -78299,12 +78833,14 @@
               "waba_id": {
                 "type": "string",
                 "description": "WhatsApp Business Account id — one of the accounts shared into your organization. Required: the\norganization holds one per client, and nothing but the caller says which is meant here.",
+                "pattern": "^\\s*[1-9][0-9]{0,31}\\s*$",
                 "nullable": false,
                 "example": "102290129340398"
               },
               "phone_number_id": {
                 "type": "string",
                 "description": "The Meta phone-number id of the number on WabaId, which assigns it to this profile as the\nnumber it sends from. It is not checked against the account here, so name the account's number; it is\nrefused if another profile already uses it.\n            \nOptional: omit it to connect the account and settle the number later. Nothing picks one on your\nbehalf.",
+                "pattern": "^\\s*[1-9][0-9]{0,31}\\s*$",
                 "nullable": true,
                 "example": "106540352242922"
               }
@@ -83171,7 +83707,7 @@
           },
           "segments": {
             "type": "integer",
-            "description": "The SMS segments Price was charged for; 1 on every other channel. Sent with\n            price and omitted with it or when not known.",
+            "description": "The units Price was charged for: SMS segments, the units of every content type of an\n            outbound RCS message, 1 on every other channel. Sent with price and omitted with it or when not\n            known.",
             "format": "int32",
             "nullable": true
           },
@@ -83276,6 +83812,16 @@
               }
             ]
           },
+          "flow_response": {
+            "type": "object",
+            "description": "WhatsApp only: what the contact submitted in a Flow. Omitted on every other message, so their payloads keep the\nshape they have always had.",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SentDmServicesCommonServicesWebhooksContractsInboundFlowResponseWebhookPayload"
+              }
+            ]
+          },
           "sent_agent_id": {
             "type": "string",
             "description": "The Sent agent whose conversation this reply arrived in, when the contact is in one, as on the messages it sent.\nAbsent otherwise.",
@@ -83334,6 +83880,36 @@
             "type": "string",
             "description": "SHA-256 of the file as the carrier declared it, when it declares one. Verify what you download\nagainst this — sent.dm never reads the bytes, so it is the only integrity signal available.",
             "nullable": true
+          }
+        }
+      },
+      "SentDmServicesCommonServicesWebhooksContractsInboundFlowResponseWebhookPayload": {
+        "type": "object",
+        "description": "The answers to a WhatsApp Flow and the message whose Flow was submitted.",
+        "additionalProperties": false,
+        "properties": {
+          "in_reply_to": {
+            "type": "string",
+            "description": "The Sent message whose Flow was submitted; null when the reply names none this account sent.",
+            "format": "uuid",
+            "nullable": true
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "flow_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "answers": {
+            "description": "The answers as WhatsApp returns them, keyed by the Flow's own field names.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SystemTextJsonJsonElement"
+              }
+            ]
           }
         }
       },
@@ -83424,6 +84000,12 @@
           "reason": {
             "type": "string",
             "description": "Explanation when available, including rejection reasons and category or quality changes.",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "description": "The template version the event is about: the edit a review decided, while an approved version keeps sending\nuntil each channel approves the edit. Omitted when the event is not about a version.",
+            "format": "int32",
             "nullable": true
           }
         }
@@ -84171,6 +84753,1082 @@
               "volume": {
                 "type": "string",
                 "description": "Expected daily volume. Required for a new campaign. Send the expected messages per day as a positive whole number in a string, e.g. \"1000\". Omit on a partial update to keep the stored value. Below 2000 messages per day the campaign registers as LOW_VOLUME. At or above that threshold the standard tier applies: a single use case or MIXED. Submission to TCR locks the volume tier. Required when `compliance.campaign.inherit != true`, whenever its block is written."
+              }
+            }
+          }
+        }
+      },
+      "StlDocument": {
+        "title": "STL message",
+        "type": "object",
+        "description": "One message written in STL. Shared properties work on every channel that has the feature; x_<channel> blocks hold features only one channel has. Channel limits live in the descriptions, not in the shared properties, because they differ per channel. Extension blocks do encode their channel's limits.",
+        "additionalProperties": false,
+        "required": [
+          "stlVersion",
+          "body"
+        ],
+        "properties": {
+          "stlVersion": {
+            "type": "string",
+            "description": "Aliases: none. Group: none (document). Usage: Read it first to choose the parsing rules for the rest of the message. Never remove it.",
+            "enum": [
+              "1.0"
+            ]
+          },
+          "template": {
+            "type": "object",
+            "description": "Aliases: Message template, Templates. Group: Approved templates and free-form messages. Usage: Map it to the channel's template object where one exists (WhatsApp; Viber in Russia, Ukraine and Belarus) to submit for approval; free-form channels read only its variables. Leave it out for a free-form message.",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Aliases: Template name. Group: Approved templates and free-form messages. Usage: Map it to the template name when submitting for approval. Not used on free-form channels; drop it there.",
+                "maxLength": 512,
+                "pattern": "^[a-z0-9_]+$"
+              },
+              "category": {
+                "type": "string",
+                "description": "Aliases: Template category. Group: Approved templates and free-form messages. Usage: Map it to the template category for review, and check category-only features against it (a carousel is marketing only; a location header is utility and marketing only). Drop it on free-form channels.",
+                "enum": [
+                  "marketing",
+                  "utility",
+                  "authentication"
+                ]
+              },
+              "variables": {
+                "type": "object",
+                "description": "Aliases: Variables. Group: Approved templates and free-form messages. Usage: Read it to find each {{name}} in the text and its example value; send the examples for template review and fill the real values at send time. Keep it on every channel that sends personalized text.",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "example"
+                  ],
+                  "properties": {
+                    "example": {
+                      "type": "string",
+                      "description": "Aliases: Sample value. Group: Approved templates and free-form messages. Usage: Send it as the variable's sample for template review, and show it in previews. Not needed on free-form channels."
+                    },
+                    "default": {
+                      "type": "string",
+                      "description": "Aliases: Fallback value, Saved value. Group: Approved templates and free-form messages. Usage: Fill the variable with it when a send gives no value, so the variable is optional; a send that gives one overrides it. Leave it out to make every send give a value."
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "description": "Aliases: Format, Validation, Regex. Group: Approved templates and free-form messages. Usage: Refuse a send whose value for the variable does not match this regular expression, which is not anchored: write ^ and $ to match the whole value. The example and the default must match it. Only for a variable standing for text; a file's address, a coordinate or a date-time has its own format.",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "header": {
+            "type": "string",
+            "description": "Aliases: Header, Bubble title. Group: Header. Usage: Map it to the WhatsApp text header, the RCS card title, or the Apple bubble title (on a text message, its bold subject). Show a short title above the body; a good candidate to fold into the first line of the body where a channel has no header."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Aliases: Subject, MMS subject. Group: Header. Usage: Map it to the MMS subject line. Show a short line above the message where the channel has a subject; channels without one ignore it, so never fold it into the body.",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "description": "Aliases: Body, SMS body, Text, Caption, Content, Description, Prompt, Paragraph. Group: Text and length limits. Usage: Map it to the channel's main text field (body, text, caption, card description or list prompt). Show the main message text; every channel supports it, so never remove it.",
+            "minLength": 1
+          },
+          "format": {
+            "type": "string",
+            "description": "Aliases: Formatting; Markdown (markdown). Group: Text formatting. Usage: Read it to turn STL marks in the text into the channel's markup. Where a channel has no formatting, strip the marks and keep the words; a good candidate to simplify to plain.",
+            "default": "plain",
+            "enum": [
+              "plain",
+              "markdown"
+            ]
+          },
+          "footer": {
+            "type": "string",
+            "description": "Aliases: Footer. Group: Footer. Usage: Map it to the WhatsApp footer. Show a short static note under the body; a good candidate for removal, or for folding into the body, elsewhere."
+          },
+          "media": {
+            "type": "array",
+            "description": "Aliases: Media, Attachments, Header media, Media group. Group: Media attachments. Usage: Map each item to the channel's media field (header media, attachment, picture, file, or a Telegram media group). Show files with the message; where a channel takes fewer items, send the rest as messages of their own or drop them.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "url"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.",
+                  "enum": [
+                    "image",
+                    "video",
+                    "audio",
+                    "document",
+                    "animation",
+                    "sticker",
+                    "voice",
+                    "videoNote",
+                    "livePhoto"
+                  ]
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Aliases: Media URL. Group: Media attachments. Usage: Read it to fetch or upload the file for the channel. Point to the file; never remove it. May be a variable alone ({{name}}) or contain variables, filled per send, so an approved template can send a different file each time.",
+                  "anyOf": [
+                    {
+                      "format": "uri"
+                    },
+                    {
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*$"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                      "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                    }
+                  ]
+                },
+                "thumbnail": {
+                  "type": "string",
+                  "description": "Aliases: Thumbnail. Group: Media attachments. Usage: Map it to the RCS thumbnail or the Viber video thumbnail. Show a preview while the file loads; drop it where a channel makes its own.",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "location": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "properties": {
+              "latitude": {
+                "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 90.0,
+                    "minimum": -90.0
+                  },
+                  {
+                    "type": "string",
+                    "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                    "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                  }
+                ]
+              },
+              "longitude": {
+                "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 180.0,
+                    "minimum": -180.0
+                  },
+                  {
+                    "type": "string",
+                    "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                    "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only."
+              },
+              "address": {
+                "type": "string",
+                "description": "Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only."
+              }
+            }
+          },
+          "contact": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Aliases: none. Group: Location and contact. Usage: Map it to the contact card's name. Name the contact; never remove it."
+              },
+              "phone": {
+                "type": "string",
+                "description": "Aliases: none. Group: Location and contact. Usage: Map it to the contact card's phone number. Let the recipient save or call the number; keep it where the channel's card takes one."
+              }
+            }
+          },
+          "buttons": {
+            "type": "array",
+            "description": "Aliases: Buttons, Suggestions, Suggested actions, Keyboards, CTA. Group: Buttons and suggested replies. Usage: Map each item to the channel's buttons, suggestions, keyboard or quick replies. Let the recipient reply or act in one tap; past a channel's limit, drop the last items first. Where a channel lacks a type, put its link, number or code in the body, or drop it.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "label"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.",
+                  "enum": [
+                    "reply",
+                    "url",
+                    "call",
+                    "copyCode",
+                    "shareLocation",
+                    "viewLocation",
+                    "calendar",
+                    "flow"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Aliases: Button label. Group: Buttons and suggested replies. Usage: Map it to the button's text. Name the action; never remove it, and shorten it to the channel's limit (25 on WhatsApp and RCS, 30 on Viber).",
+                  "minLength": 1
+                },
+                "payload": {
+                  "type": "string",
+                  "description": "Aliases: Postback data, Callback data. Group: Buttons and suggested replies. Usage: Send it back when a reply button is tapped (RCS up to 2,048 characters; Telegram 1–64 bytes). Tell the replies apart; where a channel sends back the label only, a good candidate to remove."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the address a url button opens (WhatsApp up to 2,000 characters with 1 variable at the end; Viber 1,000). Open the page; required for url.",
+                  "anyOf": [
+                    {
+                      "format": "uri"
+                    },
+                    {
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*$"
+                    }
+                  ]
+                },
+                "open": {
+                  "type": "string",
+                  "description": "Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.",
+                  "default": "browser",
+                  "enum": [
+                    "browser",
+                    "webview"
+                  ]
+                },
+                "size": {
+                  "type": "string",
+                  "description": "Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.",
+                  "default": "full",
+                  "enum": [
+                    "full",
+                    "half",
+                    "tall"
+                  ]
+                },
+                "phone": {
+                  "type": "string",
+                  "description": "Aliases: Number. Group: Buttons and suggested replies. Usage: Map it to the number a call button dials (WhatsApp 20 characters). Start a phone call; required for call."
+                },
+                "code": {
+                  "type": "string",
+                  "description": "Aliases: Code. Group: Buttons and suggested replies. Usage: Map it to the code a copyCode button copies (WhatsApp up to 20 characters). Put the code on the clipboard; required for copyCode."
+                },
+                "flowId": {
+                  "type": "string",
+                  "description": "Aliases: Flow ID. Group: Buttons and suggested replies. Usage: Map it to the flow_id of a WhatsApp FLOW button: the id WhatsApp Manager shows for a Flow published on the WhatsApp account that sends the template. Open the Flow; required for flow. Only WhatsApp shows a flow button; drop it on every other channel.",
+                  "pattern": "^[0-9]+$"
+                },
+                "location": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "latitude",
+                    "longitude"
+                  ],
+                  "properties": {
+                    "latitude": {
+                      "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "maximum": 90.0,
+                          "minimum": -90.0
+                        },
+                        {
+                          "type": "string",
+                          "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                          "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                        }
+                      ]
+                    },
+                    "longitude": {
+                      "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "maximum": 180.0,
+                          "minimum": -180.0
+                        },
+                        {
+                          "type": "string",
+                          "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                          "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only."
+                    },
+                    "address": {
+                      "type": "string",
+                      "description": "Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only."
+                    }
+                  }
+                },
+                "event": {
+                  "type": "object",
+                  "description": "Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.",
+                  "additionalProperties": false,
+                  "required": [
+                    "title",
+                    "start",
+                    "end"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "Aliases: Event title. Group: Buttons and suggested replies. Usage: Map it to the event title (RCS up to 100 characters). Name the event; never remove it."
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "Aliases: Event description. Group: Buttons and suggested replies. Usage: Map it to the event description (RCS up to 500 characters). Describe the event; a good candidate to remove when space is short."
+                    },
+                    "start": {
+                      "type": "string",
+                      "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's start time. Place the event in the calendar; never remove it.",
+                      "format": "date-time"
+                    },
+                    "end": {
+                      "type": "string",
+                      "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's end time. Place the event in the calendar; never remove it.",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "card": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "media": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "url"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.",
+                    "enum": [
+                      "image",
+                      "video",
+                      "audio",
+                      "document",
+                      "animation",
+                      "sticker",
+                      "voice",
+                      "videoNote",
+                      "livePhoto"
+                    ]
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Aliases: Media URL. Group: Media attachments. Usage: Read it to fetch or upload the file for the channel. Point to the file; never remove it. May be a variable alone ({{name}}) or contain variables, filled per send, so an approved template can send a different file each time.",
+                    "anyOf": [
+                      {
+                        "format": "uri"
+                      },
+                      {
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*$"
+                      },
+                      {
+                        "type": "string",
+                        "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                        "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                      }
+                    ]
+                  },
+                  "thumbnail": {
+                    "type": "string",
+                    "description": "Aliases: Thumbnail. Group: Media attachments. Usage: Map it to the RCS thumbnail or the Viber video thumbnail. Show a preview while the file loads; drop it where a channel makes its own.",
+                    "format": "uri"
+                  }
+                }
+              },
+              "title": {
+                "type": "string",
+                "description": "Aliases: Title, Card title. Group: Rich card. Usage: Map it to the card title (RCS 200 characters; Viber 38). Name the card; a good candidate to fold into the card text where a channel has no card title (WhatsApp)."
+              },
+              "body": {
+                "type": "string",
+                "description": "Aliases: Card body. Group: Rich card. Usage: Map it to the card text (RCS description 2,000; WhatsApp card body 160; Viber content 1,000, 200 recommended). Describe the card; shorten it to the channel's limit."
+              },
+              "buttons": {
+                "type": "array",
+                "description": "Aliases: Card buttons, Card suggestions. Group: Rich card. Usage: Map each item to a card button (RCS up to 4, WhatsApp carousel up to 2). Let the recipient act on this card; past the limit, drop the last items.",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "label"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "description": "Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.",
+                      "enum": [
+                        "reply",
+                        "url",
+                        "call",
+                        "copyCode",
+                        "shareLocation",
+                        "viewLocation",
+                        "calendar",
+                        "flow"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Aliases: Button label. Group: Buttons and suggested replies. Usage: Map it to the button's text. Name the action; never remove it, and shorten it to the channel's limit (25 on WhatsApp and RCS, 30 on Viber).",
+                      "minLength": 1
+                    },
+                    "payload": {
+                      "type": "string",
+                      "description": "Aliases: Postback data, Callback data. Group: Buttons and suggested replies. Usage: Send it back when a reply button is tapped (RCS up to 2,048 characters; Telegram 1–64 bytes). Tell the replies apart; where a channel sends back the label only, a good candidate to remove."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the address a url button opens (WhatsApp up to 2,000 characters with 1 variable at the end; Viber 1,000). Open the page; required for url.",
+                      "anyOf": [
+                        {
+                          "format": "uri"
+                        },
+                        {
+                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*$"
+                        }
+                      ]
+                    },
+                    "open": {
+                      "type": "string",
+                      "description": "Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.",
+                      "default": "browser",
+                      "enum": [
+                        "browser",
+                        "webview"
+                      ]
+                    },
+                    "size": {
+                      "type": "string",
+                      "description": "Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.",
+                      "default": "full",
+                      "enum": [
+                        "full",
+                        "half",
+                        "tall"
+                      ]
+                    },
+                    "phone": {
+                      "type": "string",
+                      "description": "Aliases: Number. Group: Buttons and suggested replies. Usage: Map it to the number a call button dials (WhatsApp 20 characters). Start a phone call; required for call."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "Aliases: Code. Group: Buttons and suggested replies. Usage: Map it to the code a copyCode button copies (WhatsApp up to 20 characters). Put the code on the clipboard; required for copyCode."
+                    },
+                    "flowId": {
+                      "type": "string",
+                      "description": "Aliases: Flow ID. Group: Buttons and suggested replies. Usage: Map it to the flow_id of a WhatsApp FLOW button: the id WhatsApp Manager shows for a Flow published on the WhatsApp account that sends the template. Open the Flow; required for flow. Only WhatsApp shows a flow button; drop it on every other channel.",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "location": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "latitude",
+                        "longitude"
+                      ],
+                      "properties": {
+                        "latitude": {
+                          "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "maximum": 90.0,
+                              "minimum": -90.0
+                            },
+                            {
+                              "type": "string",
+                              "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                              "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                            }
+                          ]
+                        },
+                        "longitude": {
+                          "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "maximum": 180.0,
+                              "minimum": -180.0
+                            },
+                            {
+                              "type": "string",
+                              "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                              "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only."
+                        },
+                        "address": {
+                          "type": "string",
+                          "description": "Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only."
+                        }
+                      }
+                    },
+                    "event": {
+                      "type": "object",
+                      "description": "Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.",
+                      "additionalProperties": false,
+                      "required": [
+                        "title",
+                        "start",
+                        "end"
+                      ],
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "description": "Aliases: Event title. Group: Buttons and suggested replies. Usage: Map it to the event title (RCS up to 100 characters). Name the event; never remove it."
+                        },
+                        "body": {
+                          "type": "string",
+                          "description": "Aliases: Event description. Group: Buttons and suggested replies. Usage: Map it to the event description (RCS up to 500 characters). Describe the event; a good candidate to remove when space is short."
+                        },
+                        "start": {
+                          "type": "string",
+                          "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's start time. Place the event in the calendar; never remove it.",
+                          "format": "date-time"
+                        },
+                        "end": {
+                          "type": "string",
+                          "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's end time. Place the event in the calendar; never remove it.",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "layout": {
+                "type": "object",
+                "description": "Aliases: Card layout. Group: Rich card. Usage: Map it to the RCS standalone card's orientation and media height. Arrange the card; drop it on every other channel.",
+                "additionalProperties": false,
+                "properties": {
+                  "orientation": {
+                    "type": "string",
+                    "description": "Aliases: Card orientation. Group: Rich card. Usage: Map it to the RCS card orientation. Put the media above or beside the text; drop it elsewhere.",
+                    "default": "vertical",
+                    "enum": [
+                      "vertical",
+                      "horizontal"
+                    ]
+                  },
+                  "mediaHeight": {
+                    "type": "string",
+                    "description": "Aliases: Media height. Group: Rich card. Usage: Map it to the RCS media height (short 112, medium 168, tall 264 DP). Size the card's media; drop it elsewhere.",
+                    "default": "medium",
+                    "enum": [
+                      "short",
+                      "medium",
+                      "tall"
+                    ]
+                  }
+                }
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "media"
+                ]
+              },
+              {
+                "required": [
+                  "title"
+                ]
+              },
+              {
+                "required": [
+                  "body"
+                ]
+              }
+            ]
+          },
+          "carousel": {
+            "type": "object",
+            "description": "Aliases: Carousel, Media card carousel, Rich media, Slideshow. Group: Carousel. Usage: Map it to the WhatsApp media card carousel, the RCS carousel, the Viber carousel or a Telegram media group or slideshow. Show several cards to swipe through; where a channel has no carousel, a good candidate to cut to its first card or to turn into a list.",
+            "additionalProperties": false,
+            "required": [
+              "cards"
+            ],
+            "properties": {
+              "cards": {
+                "type": "array",
+                "description": "Aliases: Cards. Group: Carousel. Usage: Map each item to one carousel card, in order. Show one swipeable card per item; past a channel's count (Viber 2–5), drop the last cards.",
+                "maxItems": 10,
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "media": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "url"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "description": "Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.",
+                          "enum": [
+                            "image",
+                            "video",
+                            "audio",
+                            "document",
+                            "animation",
+                            "sticker",
+                            "voice",
+                            "videoNote",
+                            "livePhoto"
+                          ]
+                        },
+                        "url": {
+                          "type": "string",
+                          "description": "Aliases: Media URL. Group: Media attachments. Usage: Read it to fetch or upload the file for the channel. Point to the file; never remove it. May be a variable alone ({{name}}) or contain variables, filled per send, so an approved template can send a different file each time.",
+                          "anyOf": [
+                            {
+                              "format": "uri"
+                            },
+                            {
+                              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*$"
+                            },
+                            {
+                              "type": "string",
+                              "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                              "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                            }
+                          ]
+                        },
+                        "thumbnail": {
+                          "type": "string",
+                          "description": "Aliases: Thumbnail. Group: Media attachments. Usage: Map it to the RCS thumbnail or the Viber video thumbnail. Show a preview while the file loads; drop it where a channel makes its own.",
+                          "format": "uri"
+                        }
+                      }
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Aliases: Title, Card title. Group: Rich card. Usage: Map it to the card title (RCS 200 characters; Viber 38). Name the card; a good candidate to fold into the card text where a channel has no card title (WhatsApp)."
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "Aliases: Card body. Group: Rich card. Usage: Map it to the card text (RCS description 2,000; WhatsApp card body 160; Viber content 1,000, 200 recommended). Describe the card; shorten it to the channel's limit."
+                    },
+                    "buttons": {
+                      "type": "array",
+                      "description": "Aliases: Card buttons, Card suggestions. Group: Rich card. Usage: Map each item to a card button (RCS up to 4, WhatsApp carousel up to 2). Let the recipient act on this card; past the limit, drop the last items.",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "label"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "description": "Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.",
+                            "enum": [
+                              "reply",
+                              "url",
+                              "call",
+                              "copyCode",
+                              "shareLocation",
+                              "viewLocation",
+                              "calendar",
+                              "flow"
+                            ]
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "Aliases: Button label. Group: Buttons and suggested replies. Usage: Map it to the button's text. Name the action; never remove it, and shorten it to the channel's limit (25 on WhatsApp and RCS, 30 on Viber).",
+                            "minLength": 1
+                          },
+                          "payload": {
+                            "type": "string",
+                            "description": "Aliases: Postback data, Callback data. Group: Buttons and suggested replies. Usage: Send it back when a reply button is tapped (RCS up to 2,048 characters; Telegram 1–64 bytes). Tell the replies apart; where a channel sends back the label only, a good candidate to remove."
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the address a url button opens (WhatsApp up to 2,000 characters with 1 variable at the end; Viber 1,000). Open the page; required for url.",
+                            "anyOf": [
+                              {
+                                "format": "uri"
+                              },
+                              {
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]|\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\})*$"
+                              }
+                            ]
+                          },
+                          "open": {
+                            "type": "string",
+                            "description": "Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.",
+                            "default": "browser",
+                            "enum": [
+                              "browser",
+                              "webview"
+                            ]
+                          },
+                          "size": {
+                            "type": "string",
+                            "description": "Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.",
+                            "default": "full",
+                            "enum": [
+                              "full",
+                              "half",
+                              "tall"
+                            ]
+                          },
+                          "phone": {
+                            "type": "string",
+                            "description": "Aliases: Number. Group: Buttons and suggested replies. Usage: Map it to the number a call button dials (WhatsApp 20 characters). Start a phone call; required for call."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "Aliases: Code. Group: Buttons and suggested replies. Usage: Map it to the code a copyCode button copies (WhatsApp up to 20 characters). Put the code on the clipboard; required for copyCode."
+                          },
+                          "flowId": {
+                            "type": "string",
+                            "description": "Aliases: Flow ID. Group: Buttons and suggested replies. Usage: Map it to the flow_id of a WhatsApp FLOW button: the id WhatsApp Manager shows for a Flow published on the WhatsApp account that sends the template. Open the Flow; required for flow. Only WhatsApp shows a flow button; drop it on every other channel.",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "location": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "latitude",
+                              "longitude"
+                            ],
+                            "properties": {
+                              "latitude": {
+                                "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "maximum": 90.0,
+                                    "minimum": -90.0
+                                  },
+                                  {
+                                    "type": "string",
+                                    "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                                    "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                                  }
+                                ]
+                              },
+                              "longitude": {
+                                "description": "Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.",
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "maximum": 180.0,
+                                    "minimum": -180.0
+                                  },
+                                  {
+                                    "type": "string",
+                                    "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                                    "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                                  }
+                                ]
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only."
+                              },
+                              "address": {
+                                "type": "string",
+                                "description": "Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only."
+                              }
+                            }
+                          },
+                          "event": {
+                            "type": "object",
+                            "description": "Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.",
+                            "additionalProperties": false,
+                            "required": [
+                              "title",
+                              "start",
+                              "end"
+                            ],
+                            "properties": {
+                              "title": {
+                                "type": "string",
+                                "description": "Aliases: Event title. Group: Buttons and suggested replies. Usage: Map it to the event title (RCS up to 100 characters). Name the event; never remove it."
+                              },
+                              "body": {
+                                "type": "string",
+                                "description": "Aliases: Event description. Group: Buttons and suggested replies. Usage: Map it to the event description (RCS up to 500 characters). Describe the event; a good candidate to remove when space is short."
+                              },
+                              "start": {
+                                "type": "string",
+                                "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's start time. Place the event in the calendar; never remove it.",
+                                "format": "date-time"
+                              },
+                              "end": {
+                                "type": "string",
+                                "description": "Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's end time. Place the event in the calendar; never remove it.",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "anyOf": [
+                    {
+                      "required": [
+                        "media"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "title"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "body"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "width": {
+                "type": "string",
+                "description": "Aliases: Card width. Group: Carousel. Usage: Map it to the RCS carousel card width (small 180 DP, medium 296 DP). Size the cards; drop it on every other channel.",
+                "default": "medium",
+                "enum": [
+                  "small",
+                  "medium"
+                ]
+              }
+            }
+          },
+          "list": {
+            "type": "object",
+            "description": "Aliases: List message, List picker. Group: Lists and pickers. Usage: Map it to the Viber list message or the Apple list picker; the body is the list's prompt. Let the recipient pick from a menu; elsewhere a good candidate to simplify into reply buttons or numbered lines in the body.",
+            "additionalProperties": false,
+            "required": [
+              "sections"
+            ],
+            "properties": {
+              "sections": {
+                "type": "array",
+                "description": "Aliases: Sections. Group: Lists and pickers. Usage: Map each item to an Apple list picker section; Viber takes one section. Group the options; merge them into one section where a channel has no sections.",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "Aliases: Section title. Group: Lists and pickers. Usage: Map it to the Apple list picker section title. Name a group of options; drop it where a channel has no sections."
+                    },
+                    "multiple": {
+                      "type": "boolean",
+                      "description": "Aliases: Multi-select. Group: Lists and pickers. Usage: Map it to the Apple per-section multi-select flag. Let the recipient pick more than one option; where a channel allows one pick only, a good candidate to remove.",
+                      "default": false
+                    },
+                    "items": {
+                      "type": "array",
+                      "description": "Aliases: Selectable replies, Items. Group: Lists and pickers. Usage: Map each item to one list option. Show the options to pick from; past a channel's count (Viber 2–5), drop the last items.",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Aliases: none. Group: Lists and pickers. Usage: Send it back as the answer when the option is picked. Keep it on every channel that has lists."
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "Aliases: Item title. Group: Lists and pickers. Usage: Map it to the option's text. Name the option; never remove it."
+                          },
+                          "subtitle": {
+                            "type": "string",
+                            "description": "Aliases: Item subtitle. Group: Lists and pickers. Usage: Map it to the WhatsApp list row description (72 characters) or the Apple list picker item subtitle. Add a second line to the option; drop it on Viber."
+                          },
+                          "image": {
+                            "type": "string",
+                            "description": "Aliases: Item image. Group: Lists and pickers. Usage: Map it to the Apple list picker item image (60×60 pt, 180 px @3x). Show a picture beside the option; drop it on Viber.",
+                            "format": "uri"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "auth": {
+            "type": "object",
+            "description": "Aliases: Authentication template. Group: Payments and authentication. Usage: Map it to the WhatsApp authentication template or an RCS one-time code read by the SMS Retriever API. Give the recipient a one-time code; where a channel has no code feature, a good candidate to fall back to a code in the body.",
+            "additionalProperties": false,
+            "required": [
+              "method",
+              "code"
+            ],
+            "properties": {
+              "method": {
+                "type": "string",
+                "description": "Aliases: OTP (otp). Group: Payments and authentication. Usage: Read it to choose the kind of authentication; STL 1.0 has one-time codes only. Never remove it.",
+                "enum": [
+                  "otp"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "description": "Aliases: OTP code. Group: Payments and authentication. Usage: Map it to the one-time code (on WhatsApp, the only variable). Give the recipient the code; never remove it."
+              },
+              "delivery": {
+                "type": "string",
+                "description": "Aliases: OTP button; Copy code (copyCode); One-tap (oneTap). Group: Payments and authentication. Usage: Map it to the WhatsApp authentication button type. Let the recipient copy or autofill the code in one tap; drop it on channels without code buttons.",
+                "default": "copyCode",
+                "enum": [
+                  "copyCode",
+                  "oneTap"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "description": "Aliases: Button label. Group: Payments and authentication. Usage: Map it to the label of the code button. Name the action; channels that set their own label ignore it."
+              },
+              "securityNote": {
+                "type": "boolean",
+                "description": "Aliases: Security recommendation. Group: Payments and authentication. Usage: Map it to the security line WhatsApp adds after the code (\"For your security, do not share this code.\"). Warn the recipient not to share the code; other channels ignore it, since their text is the body.",
+                "default": true
+              },
+              "expiryMinutes": {
+                "type": "integer",
+                "description": "Aliases: Code expiration, Expiry note. Group: Payments and authentication. Usage: Map it to the expiry footer WhatsApp adds (\"This code expires in 10 minutes.\"). Say how long the code lasts; other channels ignore it, since their text is the body.",
+                "maximum": 90.0,
+                "minimum": 1.0
+              },
+              "apps": {
+                "type": "array",
+                "description": "Aliases: Supported apps, Autofill apps. Group: Payments and authentication. Usage: Map it to WhatsApp's supported apps for a one-tap button. Needed for one-tap; other channels ignore it today.",
+                "maxItems": 5,
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "packageName",
+                    "signatureHash"
+                  ],
+                  "properties": {
+                    "packageName": {
+                      "type": "string",
+                      "description": "Aliases: Package name. Group: Payments and authentication. Usage: Map it to the Android package name of the app that fills in the code. Name the app; never remove it.",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$"
+                    },
+                    "signatureHash": {
+                      "type": "string",
+                      "description": "Aliases: App signature hash. Group: Payments and authentication. Usage: Map it to the app's 11-character signing-key hash, the one Android's SMS Retriever uses. Prove the app is the one named; never remove it.",
+                      "pattern": "^[A-Za-z0-9+/]{11}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "link": {
+            "type": "object",
+            "description": "Aliases: Link preview, Rich link, URL message. Group: Other message types. Usage: Map it to an RCS link preview, an Apple rich link or a Viber URL message. Show a web page as a tappable preview; elsewhere a good candidate to simplify into the URL in the body.",
+            "additionalProperties": false,
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Aliases: none. Group: Other message types. Usage: Map it to the previewed page's address. Open the page; never remove it.",
+                "format": "uri"
+              }
+            }
+          },
+          "offer": {
+            "type": "object",
+            "description": "Aliases: Limited-time offer. Group: Commerce and offers. Usage: Map it to the WhatsApp limited-time offer's expiry date and countdown timer; elsewhere write the expiry as a date in the body. Show how long an offer lasts; elsewhere a good candidate to simplify into a date in the body.",
+            "additionalProperties": false,
+            "properties": {
+              "expiry": {
+                "type": "string",
+                "description": "Aliases: Expiry date. Group: Commerce and offers. Usage: Map it to the offer's expiry date. Say when the offer ends. May be a variable ({{name}}) filled with an ISO 8601 date-time per send. Required unless countdown is false.",
+                "anyOf": [
+                  {
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "string",
+                    "description": "A variable standing for a whole value, filled per send: the same names as template.variables.",
+                    "pattern": "^\\{\\{(?:[a-z][a-z0-9_]*|[a-z][a-zA-Z0-9]*|[0-9]+)\\}\\}$"
+                  }
+                ]
+              },
+              "countdown": {
+                "type": "boolean",
+                "description": "Aliases: Countdown timer. Group: Commerce and offers. Usage: Map it to the offer's countdown timer (WhatsApp's has_expiration). Show the time left; false shows no expiry, and an offer without a countdown may leave out expiry.",
+                "default": true
               }
             }
           }

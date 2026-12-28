@@ -3265,8 +3265,13 @@ pub struct CreateTemplateRequest {
     /// Template language code (e.g., en_US) (optional, auto-detected if not provided)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// Template definition including header, body, footer, and buttons
-    pub definition: TemplateDefinition,
+    /// A legacy definition, or an STL document (an object with `stlVersion`, see stl.schema.json).
+    /// Legacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).
+    pub definition: CreateTemplateRequestDefinition,
+    /// STL documents of channels that send content of their own instead of definition, by channel name
+    /// (for example sms). Only with an STL definition; a null value gives that channel nothing of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_definitions: Option<HashMap<String, Value>>,
     /// Reserved after trimming, ignoring case: from-org-template, from-inherited-template, from-agent and from-mcp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creation_source: Option<String>,
@@ -3278,6 +3283,23 @@ pub struct CreateTemplateRequest {
     /// Whether to submit the template for review after creation (default: false)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit_for_review: Option<bool>,
+}
+
+/// A legacy definition, or an STL document (an object with `stlVersion`, see stl.schema.json).
+/// Legacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateTemplateRequestDefinition {
+    TemplateDefinition(TemplateDefinition),
+    StlDocument(StlDocument),
+    /// A shape this version does not list.
+    Other(Value),
+}
+
+impl Default for CreateTemplateRequestDefinition {
+    fn default() -> Self {
+        Self::Other(Value::Null)
+    }
 }
 
 /// The `CreateVoiceAgentRequest` object.
@@ -3627,6 +3649,28 @@ pub struct MessageBody {
         skip_serializing_if = "Option::is_none"
     )]
     pub header_media: Option<MessageHeaderMedia>,
+    /// The images and videos of the RCS rich cards a message sent, in card order; null on every other message. The
+    /// cards' titles and descriptions are lines of Content and their suggestions are in
+    /// Buttons, so history and the inbox show them as they show any message.
+    ///
+    /// Not Media: a replay resends that as the request's attachments
+    /// (MessageReplayCommandBuilder), which would turn a card's picture into an MMS attachment or a WhatsApp
+    /// header on the next attempt.
+    #[serde(rename = "cardMedia", default, skip_serializing_if = "Option::is_none")]
+    pub card_media: Option<Vec<MessageMedia>>,
+    /// How many RCS rich cards the message sent in its card message: one is a standalone card, more is a carousel. Null
+    /// on every other message, and on a card message recorded before it was kept (RcsBillingUnits then counts
+    /// CardMedia). CardMedia cannot say it, as a card needs no image.
+    #[serde(rename = "cardCount", default, skip_serializing_if = "Option::is_none")]
+    pub card_count: Option<i32>,
+    /// WhatsApp only: what a contact submitted in a Flow, on the inbound message that carried it; null on every other
+    /// message. Written once, when the inbound message is stored, so the outbound rebuilds never meet it.
+    #[serde(
+        rename = "flowResponse",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub flow_response: Option<EntitiesMessageFlowResponse>,
 }
 
 /// The `MessageButton` object.
@@ -3644,6 +3688,61 @@ pub struct MessageButton {
         skip_serializing_if = "Option::is_none"
     )]
     pub postback_data: Option<String>,
+    /// A view_location button's place, which RCS opens in the phone's maps app; null on every other button.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<EntitiesMessageButtonLocation>,
+    /// A calendar button's event, which RCS adds to the phone's calendar; null on every other button.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<EntitiesMessageButtonEvent>,
+    /// A url button whose page RCS opens inside the chat: FULL, HALF or TALL, as Google names the sizes. Null
+    /// opens it in the browser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webview: Option<String>,
+}
+
+/// The event a calendar button adds: title, start and end as ISO 8601 date-times, and a description.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct EntitiesMessageButtonEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// The place a view_location button shows: its coordinates, and the label on the pin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct EntitiesMessageButtonLocation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// The answers to a WhatsApp Flow, with the message the contact answered. The answers are kept as WhatsApp returned them,
+/// keyed by the Flow's own field names, which only the customer who built the Flow knows the meaning of.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct EntitiesMessageFlowResponse {
+    /// The message whose Flow was submitted; null when the reply names none this customer sent.
+    #[serde(rename = "inReplyTo", default, skip_serializing_if = "Option::is_none")]
+    pub in_reply_to: Option<String>,
+    /// The template that message was sent from.
+    #[serde(
+        rename = "templateId",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub template_id: Option<String>,
+    /// The Flow the message's button opened, as the message recorded it.
+    #[serde(rename = "flowId", default, skip_serializing_if = "Option::is_none")]
+    pub flow_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Value>,
 }
 
 /// The media asset that rode a message's header, recorded as sent.
@@ -3685,6 +3784,13 @@ pub struct MessageMedia {
     /// Content type as the provider declared it. Null when it declared none.
     #[serde(rename = "mimeType", default, skip_serializing_if = "Option::is_none")]
     pub mime_type: Option<String>,
+    /// Outbound RCS only: the picture the phone shows while the file loads. Null when none was given.
+    #[serde(
+        rename = "thumbnailUrl",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thumbnail_url: Option<String>,
     /// Size as the provider declared it. Never measured here — nothing downloads the file.
     #[serde(rename = "sizeBytes", default, skip_serializing_if = "Option::is_none")]
     pub size_bytes: Option<i64>,
@@ -3895,7 +4001,8 @@ pub struct TemplateButtonProps {
     pub signature_hash: Option<String>,
 }
 
-/// Complete definition of a message template including header, body, footer, and buttons
+/// Complete definition of a message template including header, body, footer, and buttons (the legacy definition).
+/// Legacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct TemplateDefinition {
     /// Optional template header with optional variables
@@ -4377,6 +4484,21 @@ pub struct GrantAgentMcpServerRequest {
 /// The same shape as `MutationRequest`.
 pub type HangupCallRequest = MutationRequest;
 
+/// The answers to a WhatsApp Flow and the message whose Flow was submitted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct InboundFlowResponseWebhookPayload {
+    /// The Sent message whose Flow was submitted; null when the reply names none this account sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_reply_to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_id: Option<String>,
+    /// The answers as WhatsApp returns them, keyed by the Flow's own field names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Value>,
+}
+
 /// One attachment on an inbound message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct InboundMedia {
@@ -4449,6 +4571,10 @@ pub struct InboundMessageEventPayload {
     /// as optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub referral: Option<Value>,
+    /// WhatsApp only: what the contact submitted in a Flow. Omitted on every other message, so their payloads keep the
+    /// shape they have always had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_response: Option<InboundFlowResponseWebhookPayload>,
     /// The Sent agent whose conversation this reply arrived in, when the contact is in one, as on the messages it sent.
     /// Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5065,8 +5191,9 @@ pub struct MessageEventPayload {
     /// The currency of price: always USD. Sent with price and omitted without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency: Option<String>,
-    /// The SMS segments Price was charged for; 1 on every other channel. Sent with
-    ///             price and omitted with it or when not known.
+    /// The units Price was charged for: SMS segments, the units of every content type of an
+    ///             outbound RCS message, 1 on every other channel. Sent with price and omitted with it or when not
+    ///             known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<i32>,
     /// message.charged only: the charge this event reports, stable across a redelivery of it. A message can be
@@ -6474,6 +6601,841 @@ pub struct StartAgentInstancesRequest {
     pub instances: Option<Vec<AgentInstanceRequest>>,
 }
 
+/// One message written in STL. Shared properties work on every channel that has the feature; x_<channel> blocks hold features only one channel has. Channel limits live in the descriptions, not in the shared properties, because they differ per channel. Extension blocks do encode their channel's limits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocument {
+    /// Aliases: none. Group: none (document). Usage: Read it first to choose the parsing rules for the rest of the message. Never remove it.
+    #[serde(rename = "stlVersion")]
+    pub stl_version: StlDocumentStlVersion,
+    /// Aliases: Message template, Templates. Group: Approved templates and free-form messages. Usage: Map it to the channel's template object where one exists (WhatsApp; Viber in Russia, Ukraine and Belarus) to submit for approval; free-form channels read only its variables. Leave it out for a free-form message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<StlDocumentTemplate>,
+    /// Aliases: Header, Bubble title. Group: Header. Usage: Map it to the WhatsApp text header, the RCS card title, or the Apple bubble title (on a text message, its bold subject). Show a short title above the body; a good candidate to fold into the first line of the body where a channel has no header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    /// Aliases: Subject, MMS subject. Group: Header. Usage: Map it to the MMS subject line. Show a short line above the message where the channel has a subject; channels without one ignore it, so never fold it into the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// Aliases: Body, SMS body, Text, Caption, Content, Description, Prompt, Paragraph. Group: Text and length limits. Usage: Map it to the channel's main text field (body, text, caption, card description or list prompt). Show the main message text; every channel supports it, so never remove it.
+    pub body: String,
+    /// Aliases: Formatting; Markdown (markdown). Group: Text formatting. Usage: Read it to turn STL marks in the text into the channel's markup. Where a channel has no formatting, strip the marks and keep the words; a good candidate to simplify to plain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<StlDocumentFormat>,
+    /// Aliases: Footer. Group: Footer. Usage: Map it to the WhatsApp footer. Show a short static note under the body; a good candidate for removal, or for folding into the body, elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
+    /// Aliases: Media, Attachments, Header media, Media group. Group: Media attachments. Usage: Map each item to the channel's media field (header media, attachment, picture, file, or a Telegram media group). Show files with the message; where a channel takes fewer items, send the rest as messages of their own or drop them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<Vec<StlDocumentMediaItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<StlDocumentLocation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<StlDocumentContact>,
+    /// Aliases: Buttons, Suggestions, Suggested actions, Keyboards, CTA. Group: Buttons and suggested replies. Usage: Map each item to the channel's buttons, suggestions, keyboard or quick replies. Let the recipient reply or act in one tap; past a channel's limit, drop the last items first. Where a channel lacks a type, put its link, number or code in the body, or drop it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<Vec<StlDocumentButtonsItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<StlDocumentCard>,
+    /// Aliases: Carousel, Media card carousel, Rich media, Slideshow. Group: Carousel. Usage: Map it to the WhatsApp media card carousel, the RCS carousel, the Viber carousel or a Telegram media group or slideshow. Show several cards to swipe through; where a channel has no carousel, a good candidate to cut to its first card or to turn into a list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carousel: Option<StlDocumentCarousel>,
+    /// Aliases: List message, List picker. Group: Lists and pickers. Usage: Map it to the Viber list message or the Apple list picker; the body is the list's prompt. Let the recipient pick from a menu; elsewhere a good candidate to simplify into reply buttons or numbered lines in the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<StlDocumentList>,
+    /// Aliases: Authentication template. Group: Payments and authentication. Usage: Map it to the WhatsApp authentication template or an RCS one-time code read by the SMS Retriever API. Give the recipient a one-time code; where a channel has no code feature, a good candidate to fall back to a code in the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<StlDocumentAuth>,
+    /// Aliases: Link preview, Rich link, URL message. Group: Other message types. Usage: Map it to an RCS link preview, an Apple rich link or a Viber URL message. Show a web page as a tappable preview; elsewhere a good candidate to simplify into the URL in the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<StlDocumentLink>,
+    /// Aliases: Limited-time offer. Group: Commerce and offers. Usage: Map it to the WhatsApp limited-time offer's expiry date and countdown timer; elsewhere write the expiry as a date in the body. Show how long an offer lasts; elsewhere a good candidate to simplify into a date in the body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<StlDocumentOffer>,
+}
+
+/// Aliases: Authentication template. Group: Payments and authentication. Usage: Map it to the WhatsApp authentication template or an RCS one-time code read by the SMS Retriever API. Give the recipient a one-time code; where a channel has no code feature, a good candidate to fall back to a code in the body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentAuth {
+    /// Aliases: OTP (otp). Group: Payments and authentication. Usage: Read it to choose the kind of authentication; STL 1.0 has one-time codes only. Never remove it.
+    pub method: StlDocumentAuthMethod,
+    /// Aliases: OTP code. Group: Payments and authentication. Usage: Map it to the one-time code (on WhatsApp, the only variable). Give the recipient the code; never remove it.
+    pub code: String,
+    /// Aliases: OTP button; Copy code (copyCode); One-tap (oneTap). Group: Payments and authentication. Usage: Map it to the WhatsApp authentication button type. Let the recipient copy or autofill the code in one tap; drop it on channels without code buttons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<StlDocumentAuthDelivery>,
+    /// Aliases: Button label. Group: Payments and authentication. Usage: Map it to the label of the code button. Name the action; channels that set their own label ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Aliases: Security recommendation. Group: Payments and authentication. Usage: Map it to the security line WhatsApp adds after the code ("For your security, do not share this code."). Warn the recipient not to share the code; other channels ignore it, since their text is the body.
+    #[serde(
+        rename = "securityNote",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub security_note: Option<bool>,
+    /// Aliases: Code expiration, Expiry note. Group: Payments and authentication. Usage: Map it to the expiry footer WhatsApp adds ("This code expires in 10 minutes."). Say how long the code lasts; other channels ignore it, since their text is the body.
+    #[serde(
+        rename = "expiryMinutes",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expiry_minutes: Option<i64>,
+    /// Aliases: Supported apps, Autofill apps. Group: Payments and authentication. Usage: Map it to WhatsApp's supported apps for a one-tap button. Needed for one-tap; other channels ignore it today.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apps: Option<Vec<StlDocumentAuthAppsItem>>,
+}
+
+/// The `StlDocumentAuthAppsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentAuthAppsItem {
+    /// Aliases: Package name. Group: Payments and authentication. Usage: Map it to the Android package name of the app that fills in the code. Name the app; never remove it.
+    #[serde(rename = "packageName")]
+    pub package_name: String,
+    /// Aliases: App signature hash. Group: Payments and authentication. Usage: Map it to the app's 11-character signing-key hash, the one Android's SMS Retriever uses. Prove the app is the one named; never remove it.
+    #[serde(rename = "signatureHash")]
+    pub signature_hash: String,
+}
+
+/// Aliases: OTP button; Copy code (copyCode); One-tap (oneTap). Group: Payments and authentication. Usage: Map it to the WhatsApp authentication button type. Let the recipient copy or autofill the code in one tap; drop it on channels without code buttons.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentAuthDelivery {
+    #[default]
+    #[serde(rename = "copyCode")]
+    CopyCode,
+    #[serde(rename = "oneTap")]
+    OneTap,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: OTP (otp). Group: Payments and authentication. Usage: Read it to choose the kind of authentication; STL 1.0 has one-time codes only. Never remove it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentAuthMethod {
+    #[default]
+    #[serde(rename = "otp")]
+    Otp,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// The `StlDocumentButtonsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentButtonsItem {
+    /// Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.
+    pub r#type: StlDocumentButtonsItemType,
+    /// Aliases: Button label. Group: Buttons and suggested replies. Usage: Map it to the button's text. Name the action; never remove it, and shorten it to the channel's limit (25 on WhatsApp and RCS, 30 on Viber).
+    pub label: String,
+    /// Aliases: Postback data, Callback data. Group: Buttons and suggested replies. Usage: Send it back when a reply button is tapped (RCS up to 2,048 characters; Telegram 1–64 bytes). Tell the replies apart; where a channel sends back the label only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<String>,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the address a url button opens (WhatsApp up to 2,000 characters with 1 variable at the end; Viber 1,000). Open the page; required for url.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<StlDocumentButtonsItemOpen>,
+    /// Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<StlDocumentButtonsItemSize>,
+    /// Aliases: Number. Group: Buttons and suggested replies. Usage: Map it to the number a call button dials (WhatsApp 20 characters). Start a phone call; required for call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    /// Aliases: Code. Group: Buttons and suggested replies. Usage: Map it to the code a copyCode button copies (WhatsApp up to 20 characters). Put the code on the clipboard; required for copyCode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Aliases: Flow ID. Group: Buttons and suggested replies. Usage: Map it to the flow_id of a WhatsApp FLOW button: the id WhatsApp Manager shows for a Flow published on the WhatsApp account that sends the template. Open the Flow; required for flow. Only WhatsApp shows a flow button; drop it on every other channel.
+    #[serde(rename = "flowId", default, skip_serializing_if = "Option::is_none")]
+    pub flow_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<StlDocumentButtonsItemLocation>,
+    /// Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<StlDocumentButtonsItemEvent>,
+}
+
+/// Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentButtonsItemEvent {
+    /// Aliases: Event title. Group: Buttons and suggested replies. Usage: Map it to the event title (RCS up to 100 characters). Name the event; never remove it.
+    pub title: String,
+    /// Aliases: Event description. Group: Buttons and suggested replies. Usage: Map it to the event description (RCS up to 500 characters). Describe the event; a good candidate to remove when space is short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's start time. Place the event in the calendar; never remove it.
+    pub start: String,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's end time. Place the event in the calendar; never remove it.
+    pub end: String,
+}
+
+/// The `StlDocumentButtonsItemLocation` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentButtonsItemLocation {
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub latitude: Value,
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub longitude: Value,
+    /// Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+
+/// Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentButtonsItemOpen {
+    #[default]
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "webview")]
+    Webview,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentButtonsItemSize {
+    #[default]
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "half")]
+    Half,
+    #[serde(rename = "tall")]
+    Tall,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentButtonsItemType {
+    #[default]
+    #[serde(rename = "reply")]
+    Reply,
+    #[serde(rename = "url")]
+    Url,
+    #[serde(rename = "call")]
+    Call,
+    #[serde(rename = "copyCode")]
+    CopyCode,
+    #[serde(rename = "shareLocation")]
+    ShareLocation,
+    #[serde(rename = "viewLocation")]
+    ViewLocation,
+    #[serde(rename = "calendar")]
+    Calendar,
+    #[serde(rename = "flow")]
+    Flow,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// The `StlDocumentCard` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCard {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<StlDocumentCardMedia>,
+    /// Aliases: Title, Card title. Group: Rich card. Usage: Map it to the card title (RCS 200 characters; Viber 38). Name the card; a good candidate to fold into the card text where a channel has no card title (WhatsApp).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Aliases: Card body. Group: Rich card. Usage: Map it to the card text (RCS description 2,000; WhatsApp card body 160; Viber content 1,000, 200 recommended). Describe the card; shorten it to the channel's limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Aliases: Card buttons, Card suggestions. Group: Rich card. Usage: Map each item to a card button (RCS up to 4, WhatsApp carousel up to 2). Let the recipient act on this card; past the limit, drop the last items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<Vec<StlDocumentCardButtonsItem>>,
+    /// Aliases: Card layout. Group: Rich card. Usage: Map it to the RCS standalone card's orientation and media height. Arrange the card; drop it on every other channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<StlDocumentCardLayout>,
+}
+
+/// The `StlDocumentCardButtonsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCardButtonsItem {
+    /// Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.
+    pub r#type: StlDocumentCardButtonsItemType,
+    /// Aliases: Button label. Group: Buttons and suggested replies. Usage: Map it to the button's text. Name the action; never remove it, and shorten it to the channel's limit (25 on WhatsApp and RCS, 30 on Viber).
+    pub label: String,
+    /// Aliases: Postback data, Callback data. Group: Buttons and suggested replies. Usage: Send it back when a reply button is tapped (RCS up to 2,048 characters; Telegram 1–64 bytes). Tell the replies apart; where a channel sends back the label only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<String>,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the address a url button opens (WhatsApp up to 2,000 characters with 1 variable at the end; Viber 1,000). Open the page; required for url.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<StlDocumentCardButtonsItemOpen>,
+    /// Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<StlDocumentCardButtonsItemSize>,
+    /// Aliases: Number. Group: Buttons and suggested replies. Usage: Map it to the number a call button dials (WhatsApp 20 characters). Start a phone call; required for call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    /// Aliases: Code. Group: Buttons and suggested replies. Usage: Map it to the code a copyCode button copies (WhatsApp up to 20 characters). Put the code on the clipboard; required for copyCode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Aliases: Flow ID. Group: Buttons and suggested replies. Usage: Map it to the flow_id of a WhatsApp FLOW button: the id WhatsApp Manager shows for a Flow published on the WhatsApp account that sends the template. Open the Flow; required for flow. Only WhatsApp shows a flow button; drop it on every other channel.
+    #[serde(rename = "flowId", default, skip_serializing_if = "Option::is_none")]
+    pub flow_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<StlDocumentCardButtonsItemLocation>,
+    /// Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<StlDocumentCardButtonsItemEvent>,
+}
+
+/// Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCardButtonsItemEvent {
+    /// Aliases: Event title. Group: Buttons and suggested replies. Usage: Map it to the event title (RCS up to 100 characters). Name the event; never remove it.
+    pub title: String,
+    /// Aliases: Event description. Group: Buttons and suggested replies. Usage: Map it to the event description (RCS up to 500 characters). Describe the event; a good candidate to remove when space is short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's start time. Place the event in the calendar; never remove it.
+    pub start: String,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's end time. Place the event in the calendar; never remove it.
+    pub end: String,
+}
+
+/// The `StlDocumentCardButtonsItemLocation` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCardButtonsItemLocation {
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub latitude: Value,
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub longitude: Value,
+    /// Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+
+/// Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCardButtonsItemOpen {
+    #[default]
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "webview")]
+    Webview,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCardButtonsItemSize {
+    #[default]
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "half")]
+    Half,
+    #[serde(rename = "tall")]
+    Tall,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCardButtonsItemType {
+    #[default]
+    #[serde(rename = "reply")]
+    Reply,
+    #[serde(rename = "url")]
+    Url,
+    #[serde(rename = "call")]
+    Call,
+    #[serde(rename = "copyCode")]
+    CopyCode,
+    #[serde(rename = "shareLocation")]
+    ShareLocation,
+    #[serde(rename = "viewLocation")]
+    ViewLocation,
+    #[serde(rename = "calendar")]
+    Calendar,
+    #[serde(rename = "flow")]
+    Flow,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Card layout. Group: Rich card. Usage: Map it to the RCS standalone card's orientation and media height. Arrange the card; drop it on every other channel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCardLayout {
+    /// Aliases: Card orientation. Group: Rich card. Usage: Map it to the RCS card orientation. Put the media above or beside the text; drop it elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<StlDocumentCardLayoutOrientation>,
+    /// Aliases: Media height. Group: Rich card. Usage: Map it to the RCS media height (short 112, medium 168, tall 264 DP). Size the card's media; drop it elsewhere.
+    #[serde(
+        rename = "mediaHeight",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub media_height: Option<StlDocumentCardLayoutMediaHeight>,
+}
+
+/// Aliases: Media height. Group: Rich card. Usage: Map it to the RCS media height (short 112, medium 168, tall 264 DP). Size the card's media; drop it elsewhere.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCardLayoutMediaHeight {
+    #[default]
+    #[serde(rename = "short")]
+    Short,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "tall")]
+    Tall,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Card orientation. Group: Rich card. Usage: Map it to the RCS card orientation. Put the media above or beside the text; drop it elsewhere.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCardLayoutOrientation {
+    #[default]
+    #[serde(rename = "vertical")]
+    Vertical,
+    #[serde(rename = "horizontal")]
+    Horizontal,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// The `StlDocumentCardMedia` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCardMedia {
+    /// Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.
+    pub r#type: StlDocumentCardMediaType,
+    /// Aliases: Media URL. Group: Media attachments. Usage: Read it to fetch or upload the file for the channel. Point to the file; never remove it. May be a variable alone ({{name}}) or contain variables, filled per send, so an approved template can send a different file each time.
+    pub url: String,
+    /// Aliases: Thumbnail. Group: Media attachments. Usage: Map it to the RCS thumbnail or the Viber video thumbnail. Show a preview while the file loads; drop it where a channel makes its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+/// Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCardMediaType {
+    #[default]
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "video")]
+    Video,
+    #[serde(rename = "audio")]
+    Audio,
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "animation")]
+    Animation,
+    #[serde(rename = "sticker")]
+    Sticker,
+    #[serde(rename = "voice")]
+    Voice,
+    #[serde(rename = "videoNote")]
+    VideoNote,
+    #[serde(rename = "livePhoto")]
+    LivePhoto,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Carousel, Media card carousel, Rich media, Slideshow. Group: Carousel. Usage: Map it to the WhatsApp media card carousel, the RCS carousel, the Viber carousel or a Telegram media group or slideshow. Show several cards to swipe through; where a channel has no carousel, a good candidate to cut to its first card or to turn into a list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCarousel {
+    /// Aliases: Cards. Group: Carousel. Usage: Map each item to one carousel card, in order. Show one swipeable card per item; past a channel's count (Viber 2–5), drop the last cards.
+    #[serde(default)]
+    pub cards: Vec<StlDocumentCarouselCardsItem>,
+    /// Aliases: Card width. Group: Carousel. Usage: Map it to the RCS carousel card width (small 180 DP, medium 296 DP). Size the cards; drop it on every other channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<StlDocumentCarouselWidth>,
+}
+
+/// The `StlDocumentCarouselCardsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCarouselCardsItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<StlDocumentCarouselCardsItemMedia>,
+    /// Aliases: Title, Card title. Group: Rich card. Usage: Map it to the card title (RCS 200 characters; Viber 38). Name the card; a good candidate to fold into the card text where a channel has no card title (WhatsApp).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Aliases: Card body. Group: Rich card. Usage: Map it to the card text (RCS description 2,000; WhatsApp card body 160; Viber content 1,000, 200 recommended). Describe the card; shorten it to the channel's limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Aliases: Card buttons, Card suggestions. Group: Rich card. Usage: Map each item to a card button (RCS up to 4, WhatsApp carousel up to 2). Let the recipient act on this card; past the limit, drop the last items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<Vec<StlDocumentCarouselCardsItemButtonsItem>>,
+}
+
+/// The `StlDocumentCarouselCardsItemButtonsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCarouselCardsItemButtonsItem {
+    /// Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.
+    pub r#type: StlDocumentCarouselCardsItemButtonsItemType,
+    /// Aliases: Button label. Group: Buttons and suggested replies. Usage: Map it to the button's text. Name the action; never remove it, and shorten it to the channel's limit (25 on WhatsApp and RCS, 30 on Viber).
+    pub label: String,
+    /// Aliases: Postback data, Callback data. Group: Buttons and suggested replies. Usage: Send it back when a reply button is tapped (RCS up to 2,048 characters; Telegram 1–64 bytes). Tell the replies apart; where a channel sends back the label only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<String>,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the address a url button opens (WhatsApp up to 2,000 characters with 1 variable at the end; Viber 1,000). Open the page; required for url.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<StlDocumentCarouselCardsItemButtonsItemOpen>,
+    /// Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<StlDocumentCarouselCardsItemButtonsItemSize>,
+    /// Aliases: Number. Group: Buttons and suggested replies. Usage: Map it to the number a call button dials (WhatsApp 20 characters). Start a phone call; required for call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    /// Aliases: Code. Group: Buttons and suggested replies. Usage: Map it to the code a copyCode button copies (WhatsApp up to 20 characters). Put the code on the clipboard; required for copyCode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Aliases: Flow ID. Group: Buttons and suggested replies. Usage: Map it to the flow_id of a WhatsApp FLOW button: the id WhatsApp Manager shows for a Flow published on the WhatsApp account that sends the template. Open the Flow; required for flow. Only WhatsApp shows a flow button; drop it on every other channel.
+    #[serde(rename = "flowId", default, skip_serializing_if = "Option::is_none")]
+    pub flow_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<StlDocumentCarouselCardsItemButtonsItemLocation>,
+    /// Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<StlDocumentCarouselCardsItemButtonsItemEvent>,
+}
+
+/// Aliases: Calendar event. Group: Buttons and suggested replies. Usage: Map it to the event an RCS create-calendar-event action adds. Save the event to the recipient's calendar; required for calendar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCarouselCardsItemButtonsItemEvent {
+    /// Aliases: Event title. Group: Buttons and suggested replies. Usage: Map it to the event title (RCS up to 100 characters). Name the event; never remove it.
+    pub title: String,
+    /// Aliases: Event description. Group: Buttons and suggested replies. Usage: Map it to the event description (RCS up to 500 characters). Describe the event; a good candidate to remove when space is short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's start time. Place the event in the calendar; never remove it.
+    pub start: String,
+    /// Aliases: none. Group: Buttons and suggested replies. Usage: Map it to the event's end time. Place the event in the calendar; never remove it.
+    pub end: String,
+}
+
+/// The `StlDocumentCarouselCardsItemButtonsItemLocation` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCarouselCardsItemButtonsItemLocation {
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub latitude: Value,
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub longitude: Value,
+    /// Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+
+/// Aliases: Webview (webview). Group: Buttons and suggested replies. Usage: Map it to the RCS browser or webview choice, or a Telegram Mini App for webview. Open the page in a browser or inside the chat; where a channel opens a browser only, a good candidate to remove.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCarouselCardsItemButtonsItemOpen {
+    #[default]
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "webview")]
+    Webview,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Webview mode. Group: Buttons and suggested replies. Usage: Map it to the RCS webview mode. Size the in-chat page; drop it on every other channel.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCarouselCardsItemButtonsItemSize {
+    #[default]
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "half")]
+    Half,
+    #[serde(rename = "tall")]
+    Tall,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Quick reply, Suggested reply, Callback (reply); URL button, Open URL, Mini App, Web app (url); Phone number, Dial (call); Copy code, Copy-text, Coupon code (copyCode); Share location, Request location (shareLocation); View location (viewLocation); Create calendar event (calendar); WhatsApp Flow (flow). Group: Buttons and suggested replies. Usage: Read it to pick the channel's button kind. Do the right thing on tap; drop the button where a channel lacks the kind.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCarouselCardsItemButtonsItemType {
+    #[default]
+    #[serde(rename = "reply")]
+    Reply,
+    #[serde(rename = "url")]
+    Url,
+    #[serde(rename = "call")]
+    Call,
+    #[serde(rename = "copyCode")]
+    CopyCode,
+    #[serde(rename = "shareLocation")]
+    ShareLocation,
+    #[serde(rename = "viewLocation")]
+    ViewLocation,
+    #[serde(rename = "calendar")]
+    Calendar,
+    #[serde(rename = "flow")]
+    Flow,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// The `StlDocumentCarouselCardsItemMedia` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentCarouselCardsItemMedia {
+    /// Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.
+    pub r#type: StlDocumentCarouselCardsItemMediaType,
+    /// Aliases: Media URL. Group: Media attachments. Usage: Read it to fetch or upload the file for the channel. Point to the file; never remove it. May be a variable alone ({{name}}) or contain variables, filled per send, so an approved template can send a different file each time.
+    pub url: String,
+    /// Aliases: Thumbnail. Group: Media attachments. Usage: Map it to the RCS thumbnail or the Viber video thumbnail. Show a preview while the file loads; drop it where a channel makes its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+/// Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCarouselCardsItemMediaType {
+    #[default]
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "video")]
+    Video,
+    #[serde(rename = "audio")]
+    Audio,
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "animation")]
+    Animation,
+    #[serde(rename = "sticker")]
+    Sticker,
+    #[serde(rename = "voice")]
+    Voice,
+    #[serde(rename = "videoNote")]
+    VideoNote,
+    #[serde(rename = "livePhoto")]
+    LivePhoto,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Card width. Group: Carousel. Usage: Map it to the RCS carousel card width (small 180 DP, medium 296 DP). Size the cards; drop it on every other channel.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentCarouselWidth {
+    #[default]
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "medium")]
+    Medium,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// The `StlDocumentContact` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentContact {
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the contact card's name. Name the contact; never remove it.
+    pub name: String,
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the contact card's phone number. Let the recipient save or call the number; keep it where the channel's card takes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+}
+
+/// Aliases: Formatting; Markdown (markdown). Group: Text formatting. Usage: Read it to turn STL marks in the text into the channel's markup. Where a channel has no formatting, strip the marks and keep the words; a good candidate to simplify to plain.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentFormat {
+    #[default]
+    #[serde(rename = "plain")]
+    Plain,
+    #[serde(rename = "markdown")]
+    Markdown,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Link preview, Rich link, URL message. Group: Other message types. Usage: Map it to an RCS link preview, an Apple rich link or a Viber URL message. Show a web page as a tappable preview; elsewhere a good candidate to simplify into the URL in the body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentLink {
+    /// Aliases: none. Group: Other message types. Usage: Map it to the previewed page's address. Open the page; never remove it.
+    pub url: String,
+}
+
+/// Aliases: List message, List picker. Group: Lists and pickers. Usage: Map it to the Viber list message or the Apple list picker; the body is the list's prompt. Let the recipient pick from a menu; elsewhere a good candidate to simplify into reply buttons or numbered lines in the body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentList {
+    /// Aliases: Sections. Group: Lists and pickers. Usage: Map each item to an Apple list picker section; Viber takes one section. Group the options; merge them into one section where a channel has no sections.
+    #[serde(default)]
+    pub sections: Vec<StlDocumentListSectionsItem>,
+}
+
+/// The `StlDocumentListSectionsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentListSectionsItem {
+    /// Aliases: Section title. Group: Lists and pickers. Usage: Map it to the Apple list picker section title. Name a group of options; drop it where a channel has no sections.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Aliases: Multi-select. Group: Lists and pickers. Usage: Map it to the Apple per-section multi-select flag. Let the recipient pick more than one option; where a channel allows one pick only, a good candidate to remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiple: Option<bool>,
+    /// Aliases: Selectable replies, Items. Group: Lists and pickers. Usage: Map each item to one list option. Show the options to pick from; past a channel's count (Viber 2–5), drop the last items.
+    #[serde(default)]
+    pub items: Vec<StlDocumentListSectionsItemItemsItem>,
+}
+
+/// The `StlDocumentListSectionsItemItemsItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentListSectionsItemItemsItem {
+    /// Aliases: none. Group: Lists and pickers. Usage: Send it back as the answer when the option is picked. Keep it on every channel that has lists.
+    pub id: String,
+    /// Aliases: Item title. Group: Lists and pickers. Usage: Map it to the option's text. Name the option; never remove it.
+    pub title: String,
+    /// Aliases: Item subtitle. Group: Lists and pickers. Usage: Map it to the WhatsApp list row description (72 characters) or the Apple list picker item subtitle. Add a second line to the option; drop it on Viber.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// Aliases: Item image. Group: Lists and pickers. Usage: Map it to the Apple list picker item image (60×60 pt, 180 px @3x). Show a picture beside the option; drop it on Viber.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+}
+
+/// The `StlDocumentLocation` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentLocation {
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's latitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub latitude: Value,
+    /// Aliases: none. Group: Location and contact. Usage: Map it to the location's longitude. Place the pin; never remove it. May be a variable ({{name}}) filled with a number per send.
+    pub longitude: Value,
+    /// Aliases: Place name, Venue title. Group: Location and contact. Usage: Map it to the place's name (a Telegram venue's title). Name the place; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Aliases: Venue address. Group: Location and contact. Usage: Map it to the place's address (a Telegram venue's address). Describe where the place is; drop it where a channel shows the pin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+
+/// The `StlDocumentMediaItem` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentMediaItem {
+    /// Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.
+    pub r#type: StlDocumentMediaItemType,
+    /// Aliases: Media URL. Group: Media attachments. Usage: Read it to fetch or upload the file for the channel. Point to the file; never remove it. May be a variable alone ({{name}}) or contain variables, filled per send, so an approved template can send a different file each time.
+    pub url: String,
+    /// Aliases: Thumbnail. Group: Media attachments. Usage: Map it to the RCS thumbnail or the Viber video thumbnail. Show a preview while the file loads; drop it where a channel makes its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+/// Aliases: Picture, Photos (image); File (document); GIF (animation); Voice note (voice). Group: Media attachments. Usage: Read it to pick the channel's media kind. Show the file the right way; where a channel lacks the kind, fall back (voice and videoNote to audio and video, livePhoto to image, animation to video) or drop the item.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentMediaItemType {
+    #[default]
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "video")]
+    Video,
+    #[serde(rename = "audio")]
+    Audio,
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "animation")]
+    Animation,
+    #[serde(rename = "sticker")]
+    Sticker,
+    #[serde(rename = "voice")]
+    Voice,
+    #[serde(rename = "videoNote")]
+    VideoNote,
+    #[serde(rename = "livePhoto")]
+    LivePhoto,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Limited-time offer. Group: Commerce and offers. Usage: Map it to the WhatsApp limited-time offer's expiry date and countdown timer; elsewhere write the expiry as a date in the body. Show how long an offer lasts; elsewhere a good candidate to simplify into a date in the body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentOffer {
+    /// Aliases: Expiry date. Group: Commerce and offers. Usage: Map it to the offer's expiry date. Say when the offer ends. May be a variable ({{name}}) filled with an ISO 8601 date-time per send. Required unless countdown is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry: Option<String>,
+    /// Aliases: Countdown timer. Group: Commerce and offers. Usage: Map it to the offer's countdown timer (WhatsApp's has_expiration). Show the time left; false shows no expiry, and an offer without a countdown may leave out expiry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countdown: Option<bool>,
+}
+
+/// Aliases: none. Group: none (document). Usage: Read it first to choose the parsing rules for the rest of the message. Never remove it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentStlVersion {
+    #[default]
+    #[serde(rename = "1.0")]
+    N10,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// Aliases: Message template, Templates. Group: Approved templates and free-form messages. Usage: Map it to the channel's template object where one exists (WhatsApp; Viber in Russia, Ukraine and Belarus) to submit for approval; free-form channels read only its variables. Leave it out for a free-form message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentTemplate {
+    /// Aliases: Template name. Group: Approved templates and free-form messages. Usage: Map it to the template name when submitting for approval. Not used on free-form channels; drop it there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Aliases: Template category. Group: Approved templates and free-form messages. Usage: Map it to the template category for review, and check category-only features against it (a carousel is marketing only; a location header is utility and marketing only). Drop it on free-form channels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<StlDocumentTemplateCategory>,
+    /// Aliases: Variables. Group: Approved templates and free-form messages. Usage: Read it to find each {{name}} in the text and its example value; send the examples for template review and fill the real values at send time. Keep it on every channel that sends personalized text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variables: Option<HashMap<String, StlDocumentTemplateVariablesValue>>,
+}
+
+/// Aliases: Template category. Group: Approved templates and free-form messages. Usage: Map it to the template category for review, and check category-only features against it (a carousel is marketing only; a location header is utility and marketing only). Drop it on free-form channels.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum StlDocumentTemplateCategory {
+    #[default]
+    #[serde(rename = "marketing")]
+    Marketing,
+    #[serde(rename = "utility")]
+    Utility,
+    #[serde(rename = "authentication")]
+    Authentication,
+    /// A value this version does not list; Sent may add values.
+    #[serde(untagged)]
+    Other(String),
+}
+
+/// The `StlDocumentTemplateVariablesValue` object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StlDocumentTemplateVariablesValue {
+    /// Aliases: Sample value. Group: Approved templates and free-form messages. Usage: Send it as the variable's sample for template review, and show it in previews. Not needed on free-form channels.
+    pub example: String,
+    /// Aliases: Fallback value, Saved value. Group: Approved templates and free-form messages. Usage: Fill the variable with it when a send gives no value, so the variable is optional; a send that gives one overrides it. Leave it out to make every send give a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    /// Aliases: Format, Validation, Regex. Group: Approved templates and free-form messages. Usage: Refuse a send whose value for the variable does not match this regular expression, which is not anchored: write ^ and $ to match the whole value. The example and the default must match it. Only for a variable standing for text; a file's address, a coordinate or a date-time has its own format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
 /// The same shape as `AgentMutationRequest`.
 pub type StopAgentInstanceRequest = AgentMutationRequest;
 
@@ -6570,6 +7532,140 @@ pub struct SuppliedDocument {
     pub document_id: Option<String>,
 }
 
+/// Where a template stands on one channel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct TemplateChannelStatus {
+    /// The channel: sms, whatsapp, rcs or mms
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    /// APPROVED while the channel sends the template. Otherwise where its review stands: PENDING while it is in review,
+    /// REJECTED once it was rejected, REVOKED when an approval was withdrawn, or the state WhatsApp reports for the
+    /// template (PAUSED, DISABLED, DELETED and the like).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Why the channel is not approved, when a reason was given
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// When the channel's status was last decided
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+/// A template as GET /v3/templates lists it: where it stands on each channel, without its versions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct TemplateListItem {
+    /// Unique template identifier
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Which customer owns this — the key's own, or the profile named in x-profile-id. Says whose
+    /// resource this is, which the resource's own id does not.
+    pub customer_id: String,
+    /// Template display name
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The template's slug: a stable, URL-safe name a send can use in place of the id (template.slug on
+    /// POST /v3/messages). Given at creation from the name and never changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    /// Template category: MARKETING, UTILITY, AUTHENTICATION
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// Which consent keyword this template answers, when it is one of Sent's auto-replies:
+    /// OPT_IN, OPT_OUT, HELP, or OTHER for a customer-defined keyword.
+    /// Null for an ordinary template, and omitted from the response, so its presence is the answer to
+    /// "is this an auto-reply".
+    ///
+    /// Deliberately not required, unlike CustomerId, even though the
+    /// same "no single mapper" argument applies: NJsonSchema publishes a C# required member in the
+    /// schema's required array, so the contract would have advertised a field this response omits
+    /// for every ordinary template, and a generated client could refuse the common case. A compile-time
+    /// guard is not worth a wrong published contract. Every mapping site sets it explicitly, and
+    /// TemplateResponseSchemaTests pins the field as optional so it cannot be reintroduced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_action: Option<String>,
+    /// Where the auto-reply applies, with auto_reply_number_type and auto_reply_sender: the
+    /// channel (sms, whatsapp, rcs), on sms narrowed to one number type or one
+    /// of the account's own numbers. All absent: the whole account. Read-only here; set in the dashboard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_channel: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_number_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reply_sender: Option<String>,
+    /// Template language code (e.g., en_US)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Template status: DRAFT, PENDING, APPROVED, REJECTED, PAUSED, DISABLED or REVOKED. A template created with
+    /// submit_for_review: false starts as DRAFT and stays there until it is submitted.
+    ///
+    /// Describes what the template sends, as do channels and variables: while an edit of an approved
+    /// template is in review, or after it was rejected, the template stays APPROVED and keeps sending its approved
+    /// content, and GET /v3/templates/{id} lists the edit in versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// The channels this template's definition can render on, in canonical order: sms,
+    /// whatsapp, rcs, mms.
+    ///
+    /// Derived from the definition's body, mirroring each channel's send-time fallback chain, so a
+    /// channel is listed only when a real body would be produced for it: SMS reads
+    /// sms ?? multiChannel, WhatsApp reads whatsapp ?? multiChannel, and RCS and MMS read
+    /// rcs ?? multiChannel ?? sms and mms ?? multiChannel ?? sms. A multiChannel
+    /// body therefore reports all four, and the extra SMS fallback is why an sms/whatsapp
+    /// pair reports RCS and MMS too.
+    ///
+    /// This says what the content can render on, not what may be sent: sending also needs the
+    /// template approved for that channel, and MMS needs an attachment, from media_urls or the
+    /// template's mms body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Vec<String>>,
+    /// Template variables for personalization
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variables: Option<Vec<String>>,
+    /// What the template sends, in the shape a create or an update takes, so a caller can read what the template says
+    /// before it sends it. For a template written as content (STL), the document of the newest version some channel sends,
+    /// null while none does. versions on GET /v3/templates/{id} has each version's, and says which one a
+    /// channel sends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<TemplateListItemDefinition>,
+    /// When the template was created
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    /// When the template was last updated
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+    /// Whether the template is published and active
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_published: Option<bool>,
+    /// legacy for a template with a definition, or content for one written as content (STL)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_format: Option<String>,
+    /// Where the template stands on each channel it was submitted for, in canonical order (sms, whatsapp,
+    /// rcs, mms). A channel sends the template only while its entry is APPROVED, whatever status says of
+    /// the template as a whole. Empty for a template that was never submitted. GET /v3/templates/{id} has it per
+    /// version, in versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_statuses: Option<Vec<TemplateChannelStatus>>,
+}
+
+/// What the template sends, in the shape a create or an update takes, so a caller can read what the template says
+/// before it sends it. For a template written as content (STL), the document of the newest version some channel sends,
+/// null while none does. versions on GET /v3/templates/{id} has each version's, and says which one a
+/// channel sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TemplateListItemDefinition {
+    TemplateDefinition(TemplateDefinition),
+    StlDocument(StlDocument),
+    /// A shape this version does not list.
+    Other(Value),
+}
+
+impl Default for TemplateListItemDefinition {
+    fn default() -> Self {
+        Self::Other(Value::Null)
+    }
+}
+
 /// Template response for v3 API
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Template {
@@ -6616,6 +7712,10 @@ pub struct Template {
     pub language: Option<String>,
     /// Template status: DRAFT, PENDING, APPROVED, REJECTED, PAUSED, DISABLED or REVOKED. A template created with
     /// submit_for_review: false starts as DRAFT and stays there until it is submitted.
+    ///
+    /// Describes what the template sends, as do channels and variables: while an edit of an approved
+    /// template is in review, or after it was rejected, the template stays APPROVED and keeps sending its approved
+    /// content, and GET /v3/templates/{id} lists the edit in versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// The channels this template's definition can render on, in canonical order: sms,
@@ -6636,10 +7736,12 @@ pub struct Template {
     /// Template variables for personalization
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variables: Option<Vec<String>>,
-    /// The template's content per channel, in the shape a create or an update takes, so a caller can
-    /// read what the template says before it sends it.
+    /// What the template sends, in the shape a create or an update takes, so a caller can read what the template says
+    /// before it sends it. For a template written as content (STL), the document of the newest version some channel sends,
+    /// null while none does. versions on GET /v3/templates/{id} has each version's, and says which one a
+    /// channel sends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub definition: Option<TemplateDefinition>,
+    pub definition: Option<TemplateResponseDefinition>,
     /// When the template was created
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
@@ -6649,6 +7751,34 @@ pub struct Template {
     /// Whether the template is published and active
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_published: Option<bool>,
+    /// legacy for a template with a definition, or content for one written as content (STL)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_format: Option<String>,
+    /// The template's versions, newest first, with the content of each and its review on each channel: the latest version,
+    /// each older one a channel still needs (it sends it, or its newest review is there) with only those channels, and the
+    /// draft when it was not submitted or was edited since. GET /v3/templates/{id}?version= lists that version alone.
+    /// A legacy template keeps no earlier versions, so it lists one, number 1: the template as it is now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versions: Option<Vec<TemplateVersion>>,
+}
+
+/// What the template sends, in the shape a create or an update takes, so a caller can read what the template says
+/// before it sends it. For a template written as content (STL), the document of the newest version some channel sends,
+/// null while none does. versions on GET /v3/templates/{id} has each version's, and says which one a
+/// channel sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TemplateResponseDefinition {
+    TemplateDefinition(TemplateDefinition),
+    StlDocument(StlDocument),
+    /// A shape this version does not list.
+    Other(Value),
+}
+
+impl Default for TemplateResponseDefinition {
+    fn default() -> Self {
+        Self::Other(Value::Null)
+    }
 }
 
 /// SDK-style template reference: resolve by id, by slug or by name (exactly one), with optional parameters.
@@ -6666,6 +7796,86 @@ pub struct TemplateRef {
     /// Values by variable name. Omit or leave blank to use a configured default. Missing media slots are required only when all resolved channels are WhatsApp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<HashMap<String, String>>,
+}
+
+/// The review of one version of a template on one channel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct TemplateVersionChannel {
+    /// The channel: sms, whatsapp, rcs or mms
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    /// PENDING, APPROVED, REJECTED, REVOKED when an approval was withdrawn, SUPERSEDED when a newer version replaced it
+    /// before a decision, or the state WhatsApp reports for the template (PAUSED, DISABLED, DELETED and the like)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Whether this is the version the channel sends, when it sends: approved there and not stopped by Meta. Whether the account can send on the channel (an active sender) is not part of it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<bool>,
+    /// Why the channel is not approved, when a reason was given
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// When the channel was decided, or submitted while it is in review
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+/// One version of a template.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct TemplateVersion {
+    /// 1 for the first version, counting up
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
+    /// DRAFT for an edit not submitted yet, PENDING while it is in review, APPROVED once at least one channel approved it,
+    /// REJECTED when no channel approved it or is reviewing it, or SUPERSEDED when a newer version replaced it before it was
+    /// decided. A legacy template's is the template's own status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// When it was submitted for review. Null for a draft, and for a legacy template, which does not record it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submitted_at: Option<String>,
+    /// The version's content
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<TemplateVersionItemDefinition>,
+    /// For a template written as content (STL): the content of the channels that have their own, by channel. A channel not
+    /// listed uses definition. Omitted when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_definitions: Option<HashMap<String, TemplateVersionItemChannelDefinitionsValue>>,
+    /// The review on each channel, in canonical order: sms, whatsapp, rcs, mms. A channel whose
+    /// content did not change is not reviewed again and stays on its older version, which is listed too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Vec<TemplateVersionChannel>>,
+}
+
+/// One of the shapes `TemplateVersionItemChannelDefinitionsValue` takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TemplateVersionItemChannelDefinitionsValue {
+    TemplateDefinition(TemplateDefinition),
+    StlDocument(StlDocument),
+    /// A shape this version does not list.
+    Other(Value),
+}
+
+impl Default for TemplateVersionItemChannelDefinitionsValue {
+    fn default() -> Self {
+        Self::Other(Value::Null)
+    }
+}
+
+/// The version's content
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TemplateVersionItemDefinition {
+    TemplateDefinition(TemplateDefinition),
+    StlDocument(StlDocument),
+    /// A shape this version does not list.
+    Other(Value),
+}
+
+impl Default for TemplateVersionItemDefinition {
+    fn default() -> Self {
+        Self::Other(Value::Null)
+    }
 }
 
 /// Template review, category change, quality change or deletion.
@@ -6719,6 +7929,10 @@ pub struct TemplateEventPayload {
     /// Explanation when available, including rejection reasons and category or quality changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The template version the event is about: the edit a review decided, while an approved version keeps sending
+    /// until each channel approves the edit. Omitted when the event is not about a version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
 }
 
 /// A paginated list of templates.
@@ -6726,7 +7940,7 @@ pub struct TemplateEventPayload {
 pub struct TemplatesList {
     /// The templates on this page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub templates: Option<Vec<Template>>,
+    pub templates: Option<Vec<TemplateListItem>>,
     /// Pagination metadata. Present even when the endpoint does not page, describing the single page it
     /// returned, so a caller can loop over any v3 list without knowing which ones paginate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6935,12 +8149,36 @@ pub struct UpdateTemplateRequest {
     /// Template language code (e.g., en_US)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// Template definition including header, body, footer, and buttons
+    /// A legacy definition (header, body, footer, buttons), or an STL document (an object with `stlVersion`, see stl.schema.json).
+    /// An STL document is accepted on an STL template only.
+    /// Legacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub definition: Option<TemplateDefinition>,
+    pub definition: Option<UpdateTemplateRequestDefinition>,
+    /// STL documents of channels that send content of their own instead of definition, by channel name
+    /// (for example sms). STL templates only; a null value takes that channel's own document away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_definitions: Option<HashMap<String, Value>>,
     /// Whether to submit the template for review after updating (default: false)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit_for_review: Option<bool>,
+}
+
+/// A legacy definition (header, body, footer, buttons), or an STL document (an object with `stlVersion`, see stl.schema.json).
+/// An STL document is accepted on an STL template only.
+/// Legacy definitions are deprecated and stop being accepted on 1 March 2027; write templates as STL (an object with `stlVersion`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdateTemplateRequestDefinition {
+    TemplateDefinition(TemplateDefinition),
+    StlDocument(StlDocument),
+    /// A shape this version does not list.
+    Other(Value),
+}
+
+impl Default for UpdateTemplateRequestDefinition {
+    fn default() -> Self {
+        Self::Other(Value::Null)
+    }
 }
 
 /// The `UpdateUserRequest` object.

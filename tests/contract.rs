@@ -234,7 +234,7 @@ async fn templates_create() {
     let Some(client) = client() else {
         return;
     };
-    let request: CreateTemplateRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Welcome Message", "category": "MARKETING", "language": "en_US", "definition": {"body": {}}, "auto_create_for_sp": false, "submit_for_review": false}"#).expect("the example decodes");
+    let request: CreateTemplateRequest = serde_json::from_str(r#"{"sandbox": false, "name": "Welcome Message", "category": "MARKETING", "language": "en_US", "definition": {"body": {"multiChannel": {"type": "text", "template": "Hello {{0:variable}}! Welcome to {{1:variable}}. We are glad to have you on board.", "variables": [{"id": 0, "name": "name", "type": "variable", "props": {"variableType": "text", "sample": "John"}}, {"id": 1, "name": "company", "type": "variable", "props": {"variableType": "text", "sample": "SentDM"}}]}}, "definitionVersion": "1.0"}, "auto_create_for_sp": false, "submit_for_review": false}"#).expect("the example decodes");
     client
         .templates()
         .create(&request)
@@ -279,11 +279,14 @@ async fn templates_retrieve() {
     let Some(client) = client() else {
         return;
     };
+    let params = sent::resources::templates::TemplatesRetrieveWithOptionsParams {
+        ..Default::default()
+    };
     client
         .templates()
-        .retrieve("7ba7b820-9dad-11d1-80b4-00c04fd430c8")
+        .retrieve_with_options("7ba7b820-9dad-11d1-80b4-00c04fd430c8", &params)
         .await
-        .expect("templates.retrieve against the mock");
+        .expect("templates.retrieve_with_options against the mock");
 }
 
 #[tokio::test]
