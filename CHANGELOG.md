@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/sentdm/sent-dm-rust/compare/v0.7.0...v0.8.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** templates take and return STL documents and list their versions
+
+### Features
+
+* **api:** sync OpenAPI spec from production ([afa5ef3](https://github.com/sentdm/sent-dm-rust/commit/afa5ef393aba82507c605e84748e3069a097d51d))
+* **api:** templates take and return STL documents and list their versions ([e7ae1db](https://github.com/sentdm/sent-dm-rust/commit/e7ae1db57be6ba198fc9284713e24d6e470ea15e))
+
 ## [0.7.0](https://github.com/sentdm/sent-dm-rust/compare/v0.6.0...v0.7.0) (2026-12-25)
 
 
